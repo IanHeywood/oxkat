@@ -104,14 +104,17 @@ def main():
             codes.append(code)
         
 
-            # Look for the FITS mask for this target
+            # Use an existing FITS mask for this target if there is one,
+            # otherwise make one from a blind image at the start of the chain
+            blind_img_prefix = IMAGES+'/img_'+myms+'_datablind'
             mask0 = sorted(glob.glob(IMAGES+'/*'+filename_targetname+'*.mask0.fits'))
             if len(mask0) > 0:
                 mask = mask0[0]
-                automask = False
+                make_mask0 = False
             else:
-                mask = False
-                automask = cfg.WSC_AUTOMASK
+                mask = blind_img_prefix+'-MFS-image.mask0.fits'
+                make_mask0 = True
+            automask = False
 
             k_outdir = GAINTABLES+'/delaycal_'+filename_targetname+'_'+stamp+'.cc/'
             k_outname = 'delaycal_'+filename_targetname+'_'+stamp
@@ -121,7 +124,10 @@ def main():
             print(gen.col('Target')+targetname)
             print(gen.col('Measurement Set')+myms)
             print(gen.col('Code')+code)
-            print(gen.col('FITS mask')+str(mask))
+            if make_mask0:
+                print(gen.col('FITS mask')+'to be made from blind image')
+            else:
+                print(gen.col('FITS mask')+mask)
 
 
             # Image prefixes
@@ -132,10 +138,55 @@ def main():
             kill_file = SCRIPTS+'/kill_2GC_jobs_'+filename_targetname+'.sh'
 
 
+            if make_mask0:
+
+
+                step = {}
+                step['comment'] = 'Blind wsclean on DATA column of '+myms
+                step['dependency'] = None
+                step['id'] = 'WSDBL'+code
+                step['slurm_config'] = cfg.SLURM_WSCLEAN
+                step['pbs_config'] = cfg.PBS_WSCLEAN
+                absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
+                syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
+                syscall += gen.generate_syscall_wsclean(mslist = [myms],
+                            imgname = blind_img_prefix,
+                            datacol = 'DATA',
+                            nomodel = True,
+                            automask = False,
+                            autothreshold = False,
+                            localrms = False,
+                            mask = False,
+                            absmem = absmem)
+                step['syscall'] = syscall
+                steps.append(step)
+
+
+                step = {}
+                step['comment'] = 'Make initial cleaning mask for '+targetname
+                step['dependency'] = 'WSDBL'+code
+                step['id'] = 'MASK0'+code
+                syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
+                syscall += gen.generate_syscall_makemask(restoredimage = blind_img_prefix+'-MFS-image.fits',
+                            outfile = mask,
+                            zoompix = '')[0]
+                step['syscall'] = syscall
+                steps.append(step)
+
+
+                step = {}
+                step['comment'] = 'Apply primary beam correction to '+targetname+' blind image'
+                step['dependency'] = 'WSDBL'+code
+                step['id'] = 'PBCO0'+code
+                syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
+                syscall += 'python3 '+TOOLS+'/pbcor_katbeam.py --band '+band[0]+' '+blind_img_prefix+'-MFS-image.fits'
+                step['syscall'] = syscall
+                steps.append(step)
+
+
             step = {}
-            step['step'] = 0
             step['comment'] = 'Run wsclean, masked deconvolution of the DATA column of '+myms
-            step['dependency'] = None
+            step['dependency'] = 'MASK0'+code if make_mask0 else None
             step['id'] = 'WSDMA'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             step['pbs_config'] = cfg.PBS_WSCLEAN
@@ -152,9 +203,8 @@ def main():
 
 
             step = {}
-            step['step'] = 1
             step['comment'] = 'Apply primary beam correction to '+targetname+' 1GC image'
-            step['dependency'] = 0
+            step['dependency'] = 'WSDMA'+code
             step['id'] = 'PBCO1'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/pbcor_katbeam.py --band '+band[0]+' '+data_img_prefix+'-MFS-image.fits'
@@ -163,9 +213,8 @@ def main():
 
 
             step = {}
-            step['step'] = 2
             step['comment'] = 'Run CubiCal with f-slope solver'
-            step['dependency'] = 0
+            step['dependency'] = 'WSDMA'+code
             step['id'] = 'CL2GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             step['pbs_config'] = cfg.PBS_WSCLEAN
@@ -178,9 +227,8 @@ def main():
 
 
             step = {}
-            step['step'] = 3
             step['comment'] = 'Run wsclean, masked deconvolution of the CORRECTED_DATA column of '+myms
-            step['dependency'] = 2
+            step['dependency'] = 'CL2GC'+code
             step['id'] = 'WSCMA'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             step['pbs_config'] = cfg.PBS_WSCLEAN
@@ -197,9 +245,8 @@ def main():
 
 
             step = {}
-            step['step'] = 4
             step['comment'] = 'Refine the cleaning mask for '+targetname+', crop for use with DDFacet'
-            step['dependency'] = 3
+            step['dependency'] = 'WSCMA'+code
             step['id'] = 'MASK1'+code
             syscall = CONTAINER_RUNNER+OWLCAT_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_makemask(restoredimage = corr_img_prefix+'-MFS-image.fits',
@@ -211,9 +258,8 @@ def main():
 
 
             step = {}
-            step['step'] = 5
             step['comment'] = 'Apply primary beam correction to '+targetname+' 2GC image'
-            step['dependency'] = 3
+            step['dependency'] = 'WSCMA'+code
             step['id'] = 'PBCO2'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/pbcor_katbeam.py --band '+band[0]+' '+corr_img_prefix+'-MFS-image.fits'

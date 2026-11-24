@@ -12,11 +12,11 @@ $ ./submit_1GC_jobs.sh
 
 where `idia` can be replaced with `hippo`, `chpc`, or `node`, the latter being when you want to execute the jobs on your own machine or a standalone node. If you prefer to run software that has been installed directly, 	or inside a `Python` virtual environment, then `Singularity` can be disabled entirely via the `USE_SINGULARITY` switch in the [`config.py`](oxkat/config.py) file.
 
-Processing jobs are partitioned in stages, the full ordering being GET_INFO, 1GC, FLAG, 2GC, 3GC_peel, 3GC_facet. After each stage it is prudent to pause and examine the state of the processing before continuing. If you are gung-ho and don't pay the electricity bill then you can just execute them in order and collect your map at the end, although the 3GC peeling and facet-based calibration require the user to provide some region files to guide the direction-dependent calibration.
+Processing jobs are partitioned in stages, the full ordering being GET_INFO, 1GC, 2GC, 3GC_peel, 3GC_facet. After each stage it is prudent to pause and examine the state of the processing before continuing. If you are gung-ho and don't pay the electricity bill then you can just execute them in order and collect your map at the end, although the 3GC peeling and facet-based calibration require the user to provide some region files to guide the direction-dependent calibration.
 
 `oxkat` assumes that your starting point is a typical MeerKAT observation. To process your MeerKAT data they must be in a Measurement Set (MS), containing your target scans as well as suitably-tagged primary and secondary calibrator scans. Clone the contents of the root `oxkat` repo into an empty folder, then copy (or place a symlink to) your MS in the same folder and you will be ready to go. A `JSON` file called `project_info.json` will be created by the initial GET_INFO script, which contains some deductions about the input MS. This JSON file is relied upon throughout the standard workflow. It is possible to use the later stages of `oxkat` to ingest an MS that has been partially processed elsewhere, however it is fiddly, and might require some manual editing of the project info file or setup scripts.
 
-There follows a description of the available setup scripts, in the order in which they should be run. Technically only the 1GC and FLAG stages are required to obtain a calibrated image of your target(s), however the resulting image can often be significantly improved by direction-independent and direction-dependent self-calibration using the 2GC and 3GC recipes, as well as the more robust deconvolution that these stages provide.
+There follows a description of the available setup scripts, in the order in which they should be run. Technically only the 1GC stage and the first imaging steps of 2GC are required to obtain a calibrated image of your target(s), however the resulting image can often be significantly improved by direction-independent and direction-dependent self-calibration using the 2GC and 3GC recipes, as well as the more robust deconvolution that these stages provide.
 
 ---
 
@@ -44,11 +44,9 @@ This initial step will:
 
 ## 1GC
 
-This stage mostly involves using `CASA` to execute the provided processing scripts. The `1GC.py` setup will look for a single MS in the working folder, and perform the following steps:
+This stage mostly involves using `CASA` to execute the provided processing scripts. The `1GC.py` setup reads `project_info.json` and performs the following steps:
 
-* [Duplicate your source MS](), averaging it down to 1024 channels (the default setting, if necessary).	
-
-* [Rephase]() the visibilities of the primary calibrator to correct for erroneous positions that were used for the 2019 open-time data (this has no effect on observations that did not have this issue).
+* [Create the working MS]() from your source MS as a multi-MS (MMS), with one sub-MS per scan in its `SUBMSS` folder, averaging it down to 1024 channels (the default setting, if necessary). The field and scan selections in `PRE_FIELDS` and `PRE_SCANS` are applied here, and a map of scan number to sub-MS is written alongside the MMS (`<working_ms>.subms_map.json`).
 
 * [Apply basic flagging]() commands to all fields.
 
@@ -58,29 +56,15 @@ This stage mostly involves using `CASA` to execute the provided processing scrip
 
 * [Plot the gain tables]() using `ragavi-gains`.
 
-* [Plot visibilities]() of the corrected calibrator data using `shadeMS`.
+* [Autoflag the target data]() using `tricolour` on the `CORRECTED_DATA` column. This runs as parallel jobs over the target scans' sub-MSs. By default there is one job per target scan; set `PRE_TRICOLOUR_JOBS` in [`config.py`](../oxkat/config.py) to group the scans into fewer jobs.
 
-* [Split the target data]() out into individual Measurement Sets, with the reference-calibrated data in the `DATA` column of the MS. Note that only basic flagging commands will have been applied to the target data at this stage.
+* [Split the target data]() out into individual Measurement Sets, with the reference-calibrated data in the `DATA` column of the MS.
+
+* [Plot visibilities]() of the corrected calibrator data using `shadeMS`.
 
 Flagging operations are (optionally) saved to the `.flagversions` tables at every stage. Products for examination are stored in the `GAINTABLES` and `VISPLOTS` folders.
 
-
----
-
-## FLAG
-
-The `FLAG.py` script will pick up where `1GC.py` left off, and perform the following steps for every target in the source MS:
-
-* [Autoflag the target data]() using `tricolour`.
-
-* [Image the targets](), unconstrained deconvolution using `wsclean`.
-
-* [Generate a FITS mask]() of the field using local RMS thresholding.
-
-* (Optionally) [backup the flag table]().
-
-If you are running on a cluster then the steps above will be submitted for each field in parallel. The resulting image(s) will be available for examination in the `IMAGES` folder.
-
+The scan map is recorded by GET_INFO, so if you are re-using a `project_info.json` file made by an older version of `oxkat` then re-run GET_INFO first.
 
 
 ---
@@ -89,7 +73,11 @@ If you are running on a cluster then the steps above will be submitted for each 
 
 The `2GC.py` script performs direction-independent self-calibration. The following steps will be performed for every target MS extracted from the source MS:
 
-* [Masked deconvolution]() of the `DATA` column using `wsclean` and the FITS mask generated by `FLAG.py`.
+* [Image the target](), unconstrained deconvolution of the `DATA` column using `wsclean`.
+
+* [Generate a FITS mask]() of the field from this image using local RMS thresholding.
+
+* [Masked deconvolution]() of the `DATA` column using `wsclean` and this FITS mask.
 
 * [Predict model visibilities]() based on the resulting clean component model using `wsclean`.
 
@@ -103,7 +91,9 @@ The `2GC.py` script performs direction-independent self-calibration. The followi
 
 If you are running on a cluster then the steps above will be submitted for each field in parallel. The resulting image(s) will be available for examination in the `IMAGES` folder.
 
-The default `oxkat` settings have automatically produced decent full-band continuum images for a range of of observing scenarios. However the default imaging setup will tend to struggle with fields that contain strong, extended emission, e.g. observations in the Galactic plane. For fields such as this it might be beneficial to discard the mask produced at the end of the FLAG stage and replace it with a [thresholded mask](https://github.com/IanHeywood/oxkat/blob/master/tools/make_threshold_mask.py) prior to running the 2GC stage. Enabling multiscale in the `wsclean` section of [`config.py`](oxkat/config.py) may also help, and iterative deconvolution with the mask refined at each iteration might be necessary. 
+If a mask matching `*<field-name>*.mask0.fits` is already in the `IMAGES` folder then it is used directly and the first two steps are skipped. This lets you supply your own mask, and means that re-running the 2GC setup re-uses the mask made the first time.
+
+The default `oxkat` settings have automatically produced decent full-band continuum images for a range of of observing scenarios. However the default imaging setup will tend to struggle with fields that contain strong, extended emission, e.g. observations in the Galactic plane. For fields such as this it might be beneficial to replace the initial mask with a [thresholded mask](https://github.com/IanHeywood/oxkat/blob/master/tools/make_threshold_mask.py) prior to running the 2GC stage. Enabling multiscale in the `wsclean` section of [`config.py`](oxkat/config.py) may also help, and iterative deconvolution with the mask refined at each iteration might be necessary. 
 
 
 ---

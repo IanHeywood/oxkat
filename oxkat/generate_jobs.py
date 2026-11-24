@@ -150,15 +150,6 @@ def get_code(myms):
     return code
 
 
-def get_mms_code(myms):
-
-    # Last three digits of the data set ID
-
-    myms = myms.split('/')[-1]
-    code = myms.split('.')[-2][-3:]
-    return code
-
-
 def get_target_code(targetname):
 
     # Last three digits of the target name
@@ -366,25 +357,6 @@ def absmem_helper(step,infrastructure,absmem):
     if infrastructure != 'node':
         absmem = mem_string_to_gb(config_mem)
     return absmem
-
-
-def get_scan_times(scanpickle):
-    scan_times = []
-    ss = pickle.load(open(scanpickle,'rb'))
-    fields = []
-    for ii in ss:
-        fields.append(ii[1])
-    fields = numpy.unique(fields).tolist()
-    for field in fields:
-        scans = []
-        intervals = []
-        for ii in ss:
-            if ii[1] == field:
-                scans.append(ii[0])
-                intervals.append(ii[5])
-        scan_times.append((field,scans,intervals))
-    return scan_times
-
 
 
 def generate_syscall_casa(casascript,casalogfile='',extra_args=''):
@@ -922,75 +894,4 @@ def generate_syscall_killms(myms,
 
     return syscall
 
-
-def generate_syscall_pybdsf(fitsfile,
-                        thresh_pix = cfg.PYBDSF_THRESH_PIX,
-                        thresh_isl = cfg.PYBDSF_THRESH_ISL,
-                        catalogtype = cfg.PYBDSF_CATALOGTYPE,
-                        catalogformat = cfg.PYBDSF_CATALOGFORMAT):
-
-    if catalogtype == 'srl':
-        opfile = fitsfile+'.srl'
-    elif catalogtype == 'gaul':
-        opfile = fitsfile+'.gaul'
-
-    if catalogformat == 'fits':
-        opfile += '.fits'
-
-    syscall = "python3 -c '"
-    syscall += "import bdsf; "
-    syscall += "img = bdsf.process_image(\""+fitsfile+"\","
-    syscall += "thresh_pix="+str(thresh_pix)+","
-    syscall += "thresh_isl="+str(thresh_isl)+","
-    syscall += "adaptive_rms_box=True) ; "
-    syscall += "img.write_catalog(outfile=\""+opfile+"\","
-    syscall += "format=\""+catalogformat+"\","
-    syscall += "catalog_type=\""+catalogtype+"\","
-    syscall += "clobber=True,incl_empty=True)'"
-
-    return syscall,opfile
-
-
-def generate_syscall_clustercat(srl,
-                        ndir = cfg.CLUSTERCAT_NDIR,
-                        centralradius = cfg.CLUSTERCAT_CENTRALRADIUS,
-                        ngen = cfg.CLUSTERCAT_NGEN,
-                        fluxmin = cfg.CLUSTERCAT_FLUXMIN,
-                        ncpu = cfg.CLUSTERCAT_NCPU):
-
-    opfile = srl.replace('.srl.fits','.srl.fits.'+str(ndir)+'.dirs.ClusterCat.npy')
-    syscall = 'ClusterCat.py --SourceCat '+srl+' '
-    syscall += '--NGen '+str(ngen)+' '
-    syscall += '--NCluster '+str(ndir)+' '
-    syscall += '--FluxMin='+str(fluxmin)+' '
-    syscall += '--CentralRadius='+str(centralradius)+' '
-    syscall += '--NCPU='+str(ncpu)+' '
-    syscall += '--DoPlot=0 '
-    syscall += '--OutClusterCat='+opfile
-
-    return syscall, opfile
-
-
-def generate_syscall_crystalball(myms,
-                        model,
-                        outcol,
-                        region,
-                        num_workers=32,
-                        mem_fraction=90):
-
-    syscall = 'crystalball '
-    syscall += '-sm '+model+' '
-    syscall += '-o '+outcol+' '
-    syscall += '-w '+region+' '
-    syscall += '--spectra '
-    syscall += '-j '+num_workers+' '
-    syscall += '-mf '+mem_fraction+' '
-    syscall += myms
-
-    return syscall
-
-
-
-
-# ------------------------------------------------------------------------
 

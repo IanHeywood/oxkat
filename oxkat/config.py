@@ -57,18 +57,15 @@ BINDPATH = '$PWD,'+CWD+','+BIND
 # IDIA_CONTAINER_PATH = ['/idia/software/containers/',HOME+'/containers/']
 IDIA_CONTAINER_PATH = ['/software/astro/containers/oxkat/', HOME+'/containers/']
 CHPC_CONTAINER_PATH = [HOME+'/containers/']
-HIPPO_CONTAINER_PATH = None
 NODE_CONTAINER_PATH = [HOME+'/containers/']
 
 
 ASTROPY_PATTERN = 'oxkat-0.41'
 CASA_PATTERN = 'oxkat-0.41'
-CLUSTERCAT_PATTERN = 'oxkat-0.41'
 CUBICAL_PATTERN = 'oxkat-0.41'
 DDFACET_PATTERN = 'oxkat-0.41'
 KILLMS_PATTERN = 'oxkat-0.41'
 OWLCAT_PATTERN = 'oxkat-0.41'
-PYBDSF_PATTERN = 'oxkat-0.41'
 RAGAVI_PATTERN = 'oxkat-0.41'
 SHADEMS_PATTERN = 'oxkat-0.41'
 TRICOLOUR_PATTERN = 'oxkat-0.41'
@@ -205,13 +202,7 @@ CAL_1GC_SECONDARIES = 'auto'         # Comma-separated secondary IDs
                                      # - A single ID in uses same secondary for all targets
                                      # - A length mismatch reverts to auto, so double check!
 
-# Sky model for primary calibrator --- EXPERIMENTAL (use 1GC_primary_models.py setup)
-CAL_1GC_PRIMARY_MODEL = 'auto'       # setjy = use setjy component model only
-                                     # auto = try to find a suitable model of the field sources in data/calmodels, defer to setjy if not found
-                                     # or specify the location/of/wsclean-prefix for an arbitrary model cube
-
 # GBK settings
-CAL_1GC_DELAYCUT = 2.5               # [now defunct] Jy at central freq. Do not solve for K on secondaries weaker than this
 CAL_1GC_FILLGAPS = 24                # Maximum channel gap over which to interpolate bandpass solutions
 
 # Band specific options
@@ -573,38 +564,3 @@ KMS_NCHANSOLS = 8
 # [KAFCA]
 KMS_NITERKF = 9
 KMS_COVQ = 0.05
-
-
-# ------------------------------------------------------------------------
-#
-# PyBDSF defaults
-#
-
-
-PYBDSF_THRESH_PIX = 5.0
-PYBDSF_THRESH_ISL = 3.0
-PYBDSF_CATALOGTYPE = 'srl'
-PYBDSF_CATALOGFORMAT = 'fits'
-
-
-# ------------------------------------------------------------------------
-#
-# ClusterCat defaults
-#
-
-
-CLUSTERCAT_NDIR = 8
-CLUSTERCAT_CENTRALRADIUS = 0.0
-CLUSTERCAT_NGEN = 100
-CLUSTERCAT_FLUXMIN = 0.000001
-CLUSTERCAT_NCPU = 8
-
-
-# ------------------------------------------------------------------------
-#
-# MeerKAT primary beam models
-#
-
-
-BEAM_L = HOME+'/Beams/meerkat_pb_jones_cube_95channels_$(xy)_$(reim).fits'
-

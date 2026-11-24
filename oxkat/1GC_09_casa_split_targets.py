@@ -20,6 +20,7 @@ for target in target_names:
         mstransform(vis=myms,
             outputvis=opms,
             field=target,
+            createmms=False,
             usewtspectrum=True,
             realmodelcol=True,
             datacolumn='corrected')

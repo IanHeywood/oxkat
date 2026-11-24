@@ -187,7 +187,9 @@ PRE_FIELDS = ''                      # Comma-separated list of fields to select 
                                      # Names or IDs, do not mix, do not use spaces
 PRE_SCANS = ''                       # Comma-separated list of scans to select from raw MS
 PRE_NCHANS = 1024                    # Integer number of channels for working MS
-PRE_TIMEBIN = '8s'                   # Integration time for working MS
+PRE_TIMEBIN = ''                     # Integration time for working MS, e.g. '8s', leave empty for no time averaging
+PRE_TRICOLOUR_JOBS = 0               # Number of parallel tricolour jobs over the target scans in the working MMS
+                                     # 0 = one job per target scan, otherwise scans are grouped into this many jobs
 
 # Reference antennas
 CAL_1GC_REF_ANT = 'auto'             # Comma-separated list to manually specify refant(s)

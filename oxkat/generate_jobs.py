@@ -330,7 +330,7 @@ def job_handler(syscall,
     elif infrastructure == 'node':
 
         node_logfile = cfg.LOGS+'/oxk_'+jobname+'.log'
-        run_command = syscall+' | tee '+node_logfile
+        run_command = '( '+syscall+' ) | tee '+node_logfile
         
 
     run_command += '\n'

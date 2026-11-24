@@ -45,7 +45,9 @@ def get_dummy():
         'target_ids':['2'],
         'target_dirs':[(180.0,-56.8)],
         'target_cal_map':['0'],
-        'target_ms':['mytarget.ms']}
+        'target_ms':['mytarget.ms'],
+        'master_scan_list':['1','2','3'],
+        'master_field_list':['0','1','2']}
 
     return project_info
 
@@ -348,6 +350,28 @@ def target_cal_pairs(target_dirs,target_names,target_ids,
 
 
 
+def get_scan_map(master_ms):
+
+    """ Returns lists of scan numbers and the corresponding FIELD_IDs in
+    master_ms, in scan order. Assumes one field per scan, as for MeerKAT.
+    """
+
+    master_scan_list = []
+    master_field_list = []
+    main_tab = table(master_ms,ack=False)
+    scans = numpy.unique(main_tab.getcol('SCAN_NUMBER'))
+    for scan in scans:
+        sub_tab = main_tab.query(query='SCAN_NUMBER=='+str(scan))
+        scan_fields = numpy.unique(sub_tab.getcol('FIELD_ID'))
+        sub_tab.close()
+        if len(scan_fields) != 1:
+            raise ValueError('Scan '+str(scan)+' contains more than one field: '+str(scan_fields))
+        master_scan_list.append(str(scan))
+        master_field_list.append(str(scan_fields[0]))
+    main_tab.close()
+    return master_scan_list,master_field_list
+
+
 def target_ms_list(working_ms,target_names):
 
     """ Return a list of MS names derived from target_names """
@@ -527,6 +551,14 @@ def main():
 
     # ------------------------------------------------------------------------------
     #
+    # SCAN MAP OF MASTER MS, USED TO BUILD THE PER-SCAN WORKING MMS
+
+    master_scan_list,master_field_list = get_scan_map(master_ms)
+    mylogger.info('Master MS contains '+str(len(master_scan_list))+' scans')
+
+
+    # ------------------------------------------------------------------------------
+    #
     # PRINT FIELD SUMMARY
 
 
@@ -577,6 +609,8 @@ def main():
     project_info['target_ids'] = target_ids
     project_info['target_cal_map'] = target_cal_map
     project_info['target_ms'] = target_ms
+    project_info['master_scan_list'] = master_scan_list
+    project_info['master_field_list'] = master_field_list
 
     #pickle.dump(project_info,open(outpick,'wb'),protocol=2)
 

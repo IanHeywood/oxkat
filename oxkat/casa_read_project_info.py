@@ -34,6 +34,15 @@ target_dirs = project_info['target_dirs']
 target_cal_map = str_iterator(project_info['target_cal_map'])
 target_ms = str_iterator(project_info['target_ms'])
 
+# Scan map of the master MS, used to build the working MMS (absent in
+# project_info files written by older versions of oxkat)
+if 'master_scan_list' in project_info:
+	master_scan_list = str_iterator(project_info['master_scan_list'])
+	master_field_list = str_iterator(project_info['master_field_list'])
+else:
+	master_scan_list = None
+	master_field_list = None
+
 if PRE_FIELDS != '':
 
 	pre_field_list = PRE_FIELDS.split(',')

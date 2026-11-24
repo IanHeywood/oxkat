@@ -69,40 +69,38 @@ def get_refant(master_ms,field_id):
     mylogger = logging.getLogger(__name__) 
 
     ant_names = get_antnames(master_ms)
-    main_tab = table(master_ms,ack='False')
-    
     ref_pool = cfg.CAL_1GC_REF_POOL
-    
-    pc_list = []
-    idx_list = []
-
-    main_tab = table(master_ms,ack=False)
     field_id = int(field_id)
-    for i in range(0,len(ref_pool)):
-        ant = ref_pool[i]
-        if ant in ant_names:
-            idx = ant_names.index(ant)
-            mytaql = 'ANTENNA1=={idx} || ANTENNA2=={idx} && FIELD_ID=={field_id}'.format(**locals())
-            sub_tab = main_tab.query(query=mytaql)
-            flags = sub_tab.getcol('FLAG')
-            vals,counts = numpy.unique(flags,return_counts=True)
-            if len(vals) == 1 and vals == True:
-                flag_pc = 100.0
-            elif len(vals) == 1 and vals == False:
-                flag_pc = 0.0
-            else:
-                flag_pc = 100.*round(float(counts[1])/float(numpy.sum(counts)),8)
-            if flag_pc < 80.0:
-                pc_list.append(flag_pc)
-                idx_list.append(str(idx))
-            mylogger.info('Antenna '+str(idx)+':'+ant+' is '+str(round(flag_pc,2))+chr(37)+' flagged')
-    pc_list = numpy.array(pc_list)
-    idx_list = numpy.array(idx_list)
 
-    ref_idx = idx_list[numpy.where(pc_list==(numpy.min(pc_list)))][0]
+    candidates = []
+    main_tab = table(master_ms,ack=False)
+    for ant in ref_pool:
+        if ant not in ant_names:
+            continue
+        idx = ant_names.index(ant)
+        mytaql = '(ANTENNA1=={idx} || ANTENNA2=={idx}) && FIELD_ID=={field_id}'.format(**locals())
+        sub_tab = main_tab.query(query=mytaql)
+        nrows = sub_tab.nrows()
+        if nrows == 0:
+            sub_tab.close()
+            mylogger.info('Antenna '+str(idx)+':'+ant+' has no data for field '+str(field_id))
+            continue
+        flags = sub_tab.getcol('FLAG')
+        sub_tab.close()
+        flag_pc = 100.0*float(numpy.sum(flags))/float(flags.size)
+        candidates.append((flag_pc,idx))
+        mylogger.info('Antenna '+str(idx)+':'+ant+' is '+str(round(flag_pc,2))+chr(37)+' flagged')
+    main_tab.close()
 
-    ranked_list = [x for _,x in sorted(zip(pc_list,idx_list))]
-    ranked_list = ','.join(ranked_list)
+    if len(candidates) == 0:
+        raise ValueError('None of the antennas in CAL_1GC_REF_POOL have data for field '+str(field_id))
+
+    good = [c for c in candidates if c[0] < 80.0]
+    if len(good) == 0:
+        mylogger.info('All reference antenna candidates are more than 80'+chr(37)+' flagged, using them anyway')
+        good = candidates
+
+    ranked_list = ','.join(str(idx) for (_,idx) in sorted(good))
 
     return ranked_list
 
@@ -164,7 +162,7 @@ def get_fields(master_ms):
     field_tab = table(master_ms+'/FIELD',ack=False)
     field_dirs = field_tab.getcol('REFERENCE_DIR')*180.0/numpy.pi
     field_names = field_tab.getcol('NAME')
-    field_ids = field_tab.getcol('SOURCE_ID')
+    field_ids = numpy.arange(field_tab.nrows()) # FIELD_ID in the main table is the row number
     field_tab.close()
     return field_dirs,field_names,field_ids
 
@@ -175,30 +173,35 @@ def get_states(master_ms,
                 target_intent):
 
     """ Provide the partial string matches for primary, secondary and target scan
-    intents and the corresponding integer STATE_IDs are extracted from the STATE
-    table, along with any UNKNOWN states.
+    intents and the lists of corresponding integer STATE_IDs are extracted from
+    the STATE table, along with any UNKNOWN states.
     """
 
     state_tab = table(master_ms+'/STATE',ack=False)
     modes = state_tab.getcol('OBS_MODE')
     state_tab.close()
 
+    primary_states = []
+    secondary_states = []
+    target_states = []
+    unknown_states = []
+
     for i in range(0,len(modes)):
         if target_intent in modes[i]:
-            target_state = i
+            target_states.append(i)
         if primary_intent in modes[i]:
-            primary_state = i
+            primary_states.append(i)
         if secondary_intent in modes[i]:
-            secondary_state = i
+            secondary_states.append(i)
         if modes[i] == 'UNKNOWN':
-            unknown_state = i
+            unknown_states.append(i)
 
-    return primary_state, secondary_state, target_state, unknown_state
+    return primary_states, secondary_states, target_states, unknown_states
 
 
 def get_primary_candidates(master_ms,
-                primary_state,
-                unknown_state,
+                primary_states,
+                unknown_states,
                 field_dirs,
                 field_names,
                 field_ids):
@@ -216,11 +219,10 @@ def get_primary_candidates(master_ms,
         field_id = field_ids[i]
         sub_tab = main_tab.query(query='FIELD_ID=='+str(field_id))
         states = numpy.unique(sub_tab.getcol('STATE_ID'))
-        for state in states:
-            if state == primary_state or state == unknown_state:
-                candidate_dirs.append(field_dir)
-                candidate_names.append(field_name)
-                candidate_ids.append(str(field_id))
+        if any(state in primary_states or state in unknown_states for state in states):
+            candidate_dirs.append(field_dir)
+            candidate_names.append(field_name)
+            candidate_ids.append(str(field_id))
         sub_tab.close()
     main_tab.close()
 
@@ -228,7 +230,7 @@ def get_primary_candidates(master_ms,
 
 
 def get_secondaries(master_ms,
-                secondary_state,
+                secondary_states,
                 field_dirs,
                 field_names,
                 field_ids):
@@ -246,11 +248,10 @@ def get_secondaries(master_ms,
         field_id = field_ids[i]
         sub_tab = main_tab.query(query='FIELD_ID=='+str(field_id))
         states = numpy.unique(sub_tab.getcol('STATE_ID'))
-        for state in states:
-            if state == secondary_state:
-                secondary_dirs.append(field_dir[0].tolist())
-                secondary_names.append(field_name)
-                secondary_ids.append(str(field_id))
+        if any(state in secondary_states for state in states):
+            secondary_dirs.append(field_dir[0].tolist())
+            secondary_names.append(field_name)
+            secondary_ids.append(str(field_id))
         sub_tab.close()
     main_tab.close()
 
@@ -258,7 +259,7 @@ def get_secondaries(master_ms,
 
 
 def get_targets(master_ms,
-                target_state,
+                target_states,
                 field_dirs,
                 field_names,
                 field_ids):
@@ -276,11 +277,10 @@ def get_targets(master_ms,
         field_id = field_ids[i]
         sub_tab = main_tab.query(query='FIELD_ID=='+str(field_id))
         states = numpy.unique(sub_tab.getcol('STATE_ID'))
-        for state in states:
-            if state == target_state:
-                target_dirs.append(field_dir[0].tolist())
-                target_names.append(field_name)
-                target_ids.append(str(field_id))
+        if any(state in target_states for state in states):
+            target_dirs.append(field_dir[0].tolist())
+            target_names.append(field_name)
+            target_ids.append(str(field_id))
         sub_tab.close()
     main_tab.close()
 
@@ -308,13 +308,16 @@ def get_primary_tag(candidate_dirs,
         candidate_id = candidate_ids[i]
 
         for cal in preferred_cals:
-            primary_sep = calcsep(candidate_dir[0],candidate_dir[1],cal[1],cal[2])
-            if primary_sep < 3e-3:
+            sep = calcsep(candidate_dir[0],candidate_dir[1],cal[1],cal[2])
+            if sep < 3e-3:
                 primary_name = candidate_name
                 primary_id = str(candidate_id)
                 primary_tag = cal[0]
+                primary_sep = sep
 
     if primary_tag == '':
+        if len(candidate_ids) == 0:
+            raise ValueError('No primary calibrator candidates found, check CAL_1GC_PRIMARY_INTENT or set CAL_1GC_PRIMARY')
         primary_name = candidate_names[0]
         primary_id = str(candidate_ids[0])
         primary_tag = 'other'
@@ -331,6 +334,9 @@ def target_cal_pairs(target_dirs,target_names,target_ids,
     # It links a specific secondary to a specific target
     target_cal_map = []
     target_cal_separations = []
+
+    if len(secondary_dirs) == 0:
+        raise ValueError('No secondary calibrators found, check CAL_1GC_SECONDARY_INTENT or set CAL_1GC_SECONDARIES')
 
     for i in range(0,len(target_dirs)):
         ra_target = target_dirs[i][0]
@@ -449,7 +455,7 @@ def main():
     #
     # STATE IDs
 
-    primary_state, secondary_state, target_state, unknown_state = get_states(master_ms,
+    primary_states, secondary_states, target_states, unknown_states = get_states(master_ms,
                                                             CAL_1GC_PRIMARY_INTENT,
                                                             CAL_1GC_SECONDARY_INTENT,
                                                             CAL_1GC_TARGET_INTENT)
@@ -465,8 +471,8 @@ def main():
         candidate_dirs = [field_dirs[int(i)] for i in candidate_ids]
     else:
         candidate_dirs, candidate_names, candidate_ids = get_primary_candidates(master_ms,
-                                                            primary_state,
-                                                            unknown_state,
+                                                            primary_states,
+                                                            unknown_states,
                                                             field_dirs,
                                                             field_names,
                                                             field_ids)
@@ -475,7 +481,7 @@ def main():
 
     mylogger.info('Primary calibrator:    '+str(primary_id)+': '+primary_name)
     if primary_sep != 0.0:
-        mylogger.info('                       '+str(round((primary_sep/3600.0),4))+'" from nominal position')
+        mylogger.info('                       '+str(round((primary_sep*3600.0),4))+'" from nominal position')
     mylogger.info('')
 
 
@@ -496,13 +502,13 @@ def main():
     # SECONDARY CALIBRATORS
 
     if CAL_1GC_SECONDARIES != 'auto':
-        secondary_ids = [str(x) for x in CAL_1GC_SECONDARIES.split(',')]
-        secondary_ids = list(dict.fromkeys(secondary_ids)) # 
-        secondary_names = [field_names[i] for i in secondary_ids]
-        secondary_dirs = [field_dirs[i] for i in secondary_ids]
+        user_secondaries = [str(int(x)) for x in CAL_1GC_SECONDARIES.split(',')]
+        secondary_ids = list(dict.fromkeys(user_secondaries)) # unique, order preserved
+        secondary_names = [str(field_names[int(i)]) for i in secondary_ids]
+        secondary_dirs = [field_dirs[int(i)][0].tolist() for i in secondary_ids]
     else:
         secondary_dirs, secondary_names, secondary_ids = get_secondaries(master_ms,
-                                                            secondary_state,
+                                                            secondary_states,
                                                             field_dirs,
                                                             field_names,
                                                             field_ids)
@@ -513,12 +519,12 @@ def main():
     # TARGETS
 
     if CAL_1GC_TARGETS != 'auto':
-        target_ids = [str(x) for x in CAL_1GC_TARGETS.split(',')]
-        target_names = [field_names[i] for i in target_ids]
-        target_dirs = [field_dirs[i][0] for i in target_ids]
+        target_ids = [str(int(x)) for x in CAL_1GC_TARGETS.split(',')]
+        target_names = [str(field_names[int(i)]) for i in target_ids]
+        target_dirs = [field_dirs[int(i)][0].tolist() for i in target_ids]
     else:
         target_dirs, target_names, target_ids = get_targets(master_ms,
-                                                            target_state,
+                                                            target_states,
                                                             field_dirs,
                                                             field_names,
                                                             field_ids)
@@ -532,14 +538,18 @@ def main():
         target_cal_map,target_cal_separations = target_cal_pairs(target_dirs,target_names,target_ids,
                                                     secondary_dirs,secondary_names,secondary_ids)
     else:
-        target_cal_map = [int(x) for x in CAL_1GC_SECONDARIES.split(',')]
-        if len(target_cal_map) != len(target_dirs) and len(target_cal_map) > 1:
+        # target_cal_map holds secondary names, as in the auto case
+        user_cal_map = [str(field_names[int(i)]) for i in user_secondaries]
+        if len(user_cal_map) == 1:
+            mylogger.info('User requested field '+user_cal_map[0]+' as secondary calibrator for all targets')
+            target_cal_map = user_cal_map * len(target_dirs)
+        elif len(user_cal_map) == len(target_dirs):
+            mylogger.info('User requested target-secondary pairings')
+            target_cal_map = user_cal_map
+        else:
             mylogger.info('Target-secondary mapping is ambiguous, reverting to auto')
             target_cal_map,target_cal_separations = target_cal_pairs(target_dirs,target_names,target_ids,
                                                     secondary_dirs,secondary_names,secondary_ids)
-        elif len(target_cal_map) == 1:
-            mylogger.info('User requested field '+str(target_cal_map)+' as secondary calibrator for all targets')
-            target_cal_map = target_cal_map * len(target_dirs)
 
 
     # ------------------------------------------------------------------------------

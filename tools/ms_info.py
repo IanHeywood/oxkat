@@ -32,7 +32,7 @@ def main():
     docolour = options.docolour
 
     if len(args) != 1:
-            ri('Please specify a Measurement Set')
+            print('Please specify a Measurement Set')
             sys.exit()
     else:
             myms = args[0].rstrip('/')

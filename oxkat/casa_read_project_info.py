@@ -45,7 +45,7 @@ else:
 
 if PRE_FIELDS != '':
 
-	pre_field_list = PRE_FIELDS.split(',')
+	pre_field_list = [x.strip() for x in PRE_FIELDS.split(',')]
 
 	user_targets = []
 	user_pcals = []

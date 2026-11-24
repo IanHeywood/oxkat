@@ -7,6 +7,7 @@ import datetime
 import time
 import os
 import os.path as o
+import re
 import sys
 sys.path.append(o.abspath(o.join(o.dirname(sys.modules[__name__].__file__), "..")))
 from oxkat import config as cfg
@@ -105,9 +106,7 @@ def get_container(pathlist,pattern,use_singularity):
 
     # Exclude stimela's casa4.7 and casarest containers
     if 'casa' in pattern.lower():
-        for ii in ll:
-            if 'casa47' in ii or 'casarest' in ii:
-                ll.remove(ii)
+        ll = [ii for ii in ll if 'casa47' not in ii and 'casarest' not in ii]
 
     if len(ll) == 0:
         print(col(pattern)+'not found!')
@@ -424,16 +423,19 @@ def write_submit_file(blocks,submit_file,infrastructure):
 
 
 def mem_string_to_gb(mem):
+
+    """ Convert a scheduler memory string (e.g. '64GB', '230gb', '64000',
+    '1.5T') to an integer number of GB for wsclean's -abs-mem, with some
+    headroom. A value with no unit is taken to be MB, as for SLURM.
+    """
+
     headroom = 0.98 # fraction of memory specified in IDIA/CHPC config to convert to absmem (hippo a special case)
-    mem = mem.upper().replace('B','')
-    if 'M' in mem:
-        factor = 1e-3
-    if 'G' in mem:
-        factor = 1
-    if 'T' in mem:
-        factor = 1e3
-    absmem = float(''.join(x for x in mem if x.isdigit()))
-    absmem = int(absmem * factor * headroom)
+    match = re.match(r'^\s*([0-9]*\.?[0-9]+)\s*([KMGT]?)I?B?\s*$',str(mem).upper())
+    if not match:
+        raise ValueError('Cannot parse memory specification: '+str(mem))
+    value = float(match.group(1))
+    factor = {'K':1e-6,'M':1e-3,'':1e-3,'G':1.0,'T':1e3}[match.group(2)]
+    absmem = int(value * factor * headroom)
     return absmem
 
 

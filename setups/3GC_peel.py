@@ -291,63 +291,9 @@ def main():
 
     submit_file = 'submit_3GC_peel_jobs.sh'
 
-    f = open(submit_file,'w')
-    f.write('#!/usr/bin/env bash\n')
-    f.write('export SINGULARITY_BINDPATH='+cfg.BINDPATH+'\n')
-
-    for content in target_steps:  
-        steps = content[0]
-        kill_file = content[1]
-        targetname = content[2]
-        id_list = []
-
-        f.write('\n#---------------------------------------\n')
-        f.write('# '+targetname)
-        f.write('\n#---------------------------------------\n')
-
-        for step in steps:
-
-            step_id = step['id']
-            id_list.append(step_id)
-            if step['dependency'] is not None:
-                dependency = steps[step['dependency']]['id']
-            else:
-                dependency = None
-            syscall = step['syscall']
-            if 'slurm_config' in step.keys():
-                slurm_config = step['slurm_config']
-            else:
-                slurm_config = cfg.SLURM_DEFAULTS
-            if 'pbs_config' in step.keys():
-                pbs_config = step['pbs_config']
-            else:
-                pbs_config = cfg.PBS_DEFAULTS
-            comment = step['comment']
-
-            run_command = gen.job_handler(syscall = syscall,
-                            jobname = step_id,
-                            infrastructure = INFRASTRUCTURE,
-                            dependency = dependency,
-                            slurm_config = slurm_config,
-                            pbs_config = pbs_config)
-
-
-            f.write('\n# '+comment+'\n')
-            f.write(run_command)
-
-        if INFRASTRUCTURE != 'node':
-            f.write('\n# Generate kill script for '+targetname+'\n')
-        if INFRASTRUCTURE == 'idia' or INFRASTRUCTURE == 'hippo':
-            kill = 'echo "scancel "$'+'" "$'.join(id_list)+' > '+kill_file+'\n'
-            f.write(kill)
-        elif INFRASTRUCTURE == 'chpc':
-            kill = 'echo "qdel "$'+'" "$'.join(id_list)+' > '+kill_file+'\n'
-            f.write(kill)
-
-        
-    f.close()
-
-    gen.make_executable(submit_file)
+    blocks = [{'steps':steps,'kill_file':kill_file,'label':targetname}
+                for (steps,kill_file,targetname) in target_steps]
+    gen.write_submit_file(blocks,submit_file,INFRASTRUCTURE)
 
     gen.print_spacer()
     print(gen.col('Run file')+submit_file)

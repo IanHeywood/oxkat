@@ -181,6 +181,18 @@ def is_odd(xx):
     return odd
 
 
+def dependency_string(dependency):
+
+    """ Turn a job ID, or a list of job IDs, into a colon-separated list of
+    the bash variables that will hold the scheduler's job numbers, e.g.
+    ['A','B'] -> ${A}:${B}. Works for both SLURM and PBS afterok syntax.
+    """
+
+    if isinstance(dependency,str):
+        dependency = dependency.split(':')
+    return ':'.join('${'+dep+'}' for dep in dependency)
+
+
 def job_handler(syscall,
                 jobname,
                 infrastructure,
@@ -232,8 +244,7 @@ def job_handler(syscall,
 
         run_command = jobname+"=`sbatch "
         if dependency:
-            #run_command += "-d afterok:${"+dependency+"} "
-            run_command += '-d afterok:'+'${'+dependency.replace(':','}:${')+'} '
+            run_command += '-d afterok:'+dependency_string(dependency)+' '
         run_command += slurm_runfile+" | awk '{print $4}'`"
 
         if cfg.SLURM_NODELIST != '':
@@ -294,7 +305,7 @@ def job_handler(syscall,
 
         run_command = jobname+"=`qsub "
         if dependency:
-          run_command += "-W depend=afterok:${"+dependency+"} "
+            run_command += '-W depend=afterok:'+dependency_string(dependency)+' '
         run_command += pbs_runfile+" | awk '{print $1}'`"
 
         f = open(pbs_runfile,'w')
@@ -325,6 +336,91 @@ def job_handler(syscall,
     run_command += '\n'
 
     return run_command
+
+
+
+def resolve_dependency(steps,dependency):
+
+    """ Map a step's dependency (None, a step index, a step ID, or a list of
+    any of these) onto a list of step IDs.
+    """
+
+    if dependency is None:
+        return None
+    if not isinstance(dependency,list):
+        dependency = [dependency]
+    ids = []
+    for dep in dependency:
+        if isinstance(dep,int):
+            ids.append(steps[dep]['id'])
+        else:
+            ids.append(dep)
+    return ids
+
+
+def write_submit_file(blocks,submit_file,infrastructure):
+
+    """ Write the submission script for a recipe.
+
+    blocks is a list of dicts, one per independent chain of jobs (e.g. one
+    per target), each with keys:
+        steps     : list of step dicts (id, comment, syscall, dependency,
+                    optional slurm_config / pbs_config)
+        kill_file : path of the kill script for this block
+        label     : optional heading written into the submit script
+
+    The submit script stops at the first failure (set -eo pipefail). For
+    cluster runs this means a failed submission doesn't leave dependent jobs
+    queued against an empty job ID; for node runs a failed step stops the
+    steps after it. Kill scripts are written incrementally as each job is
+    submitted, so they are valid even if submission stops part way.
+    """
+
+    f = open(submit_file,'w')
+    f.write('#!/usr/bin/env bash\n')
+    f.write('set -eo pipefail\n')
+    f.write('export SINGULARITY_BINDPATH='+cfg.BINDPATH+'\n')
+
+    if infrastructure in ['idia','hippo']:
+        cancel = 'scancel'
+    elif infrastructure == 'chpc':
+        cancel = 'qdel'
+    else:
+        cancel = None
+
+    for block in blocks:
+
+        steps = block['steps']
+        kill_file = block['kill_file']
+        label = block.get('label','')
+
+        if label != '':
+            f.write('\n#---------------------------------------\n')
+            f.write('# '+label)
+            f.write('\n#---------------------------------------\n')
+
+        if cancel:
+            f.write('\n: > '+kill_file+'\n')
+
+        for step in steps:
+
+            dependency = resolve_dependency(steps,step['dependency'])
+
+            run_command = job_handler(syscall = step['syscall'],
+                            jobname = step['id'],
+                            infrastructure = infrastructure,
+                            dependency = dependency,
+                            slurm_config = step.get('slurm_config',cfg.SLURM_DEFAULTS),
+                            pbs_config = step.get('pbs_config',cfg.PBS_DEFAULTS))
+
+            f.write('\n# '+step['comment']+'\n')
+            f.write(run_command)
+            if cancel:
+                f.write('echo "'+cancel+' ${'+step['id']+'}" >> '+kill_file+'\n')
+
+    f.close()
+
+    make_executable(submit_file)
 
 
 def mem_string_to_gb(mem):

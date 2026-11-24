@@ -1,0 +1,53 @@
+# QuartiCal config for 3GC peeling: solve for DI gains (G) against the full
+# model and a DD gain (dE) on the problem source, then write the corrected
+# residual with only the problem source direction subtracted.
+#
+# Translated from the former CubiCal parset (3GC_peel.parset):
+#   model MODEL_DATA+-DIR1_DATA:DIR1_DATA -> MODEL_DATA~DIR1_DATA:DIR1_DATA
+#   G complex-2x2, time-int 18, freq-int 256 -> complex, 18, 256
+#   DE complex-2x2 dd-term, time-int 72, freq-int 64 -> complex, DD, 72, 64
+#   mode sr, subtract-dirs 1 -> corrected_residual, subtract_directions [1]
+#
+# The setup script sets input_ms.path, input_model.recipe (using
+# CAL_3GC_PEEL_DIR1COLNAME), output.gain_directory, output.log_directory
+# and dask.threads on the command line.
+
+input_ms:
+  data_column: DATA
+  weight_column: WEIGHT_SPECTRUM
+  time_chunk: 72
+  freq_chunk: 256
+  group_by: [SCAN_NUMBER, FIELD_ID, DATA_DESC_ID]
+  select_uv_range: [150, 0]       # CubiCal min-bl = 150 m
+
+input_model:
+  recipe: MODEL_DATA~DIR1_DATA:DIR1_DATA
+
+solver:
+  terms: [G, dE]
+  iter_recipe: [50, 50]
+  convergence_fraction: 0.99
+  convergence_criteria: 1.0e-06
+  propagate_flags: true
+
+G:
+  type: complex
+  time_interval: 18
+  freq_interval: 256
+
+dE:
+  type: complex
+  direction_dependent: true
+  pinned_directions: [0]          # hold dE at unity in the main-sky direction, G absorbs it
+  time_interval: 72
+  freq_interval: 64
+
+mad_flags:
+  enable: false                   # CubiCal madmax was disabled
+
+output:
+  products: [corrected_residual]
+  columns: [CORRECTED_DATA]
+  subtract_directions: [1]
+  flags: true
+  overwrite: false

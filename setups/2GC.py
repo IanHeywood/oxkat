@@ -49,7 +49,7 @@ def main():
 
 
     ASTROPY_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.ASTROPY_PATTERN,USE_SINGULARITY)
-    CUBICAL_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.CUBICAL_PATTERN,USE_SINGULARITY)
+    QUARTICAL_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.QUARTICAL_PATTERN,USE_SINGULARITY)
     OWLCAT_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.OWLCAT_PATTERN,USE_SINGULARITY)
     WSCLEAN_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.WSCLEAN_PATTERN,USE_SINGULARITY)
 
@@ -116,9 +116,8 @@ def main():
                 make_mask0 = True
             automask = False
 
-            k_outdir = GAINTABLES+'/delaycal_'+filename_targetname+'_'+stamp+'.cc/'
-            k_outname = 'delaycal_'+filename_targetname+'_'+stamp
-            k_saveto = 'delaycal_'+filename_targetname+'.parmdb'
+            k_gaindir = GAINTABLES+'/delaycal_'+filename_targetname+'_'+stamp+'.qc'
+            k_logdir = cfg.LOGS+'/delaycal_'+filename_targetname+'_'+stamp+'.qc'
           
             gen.print_spacer()
             print(gen.col('Target')+targetname)
@@ -213,15 +212,27 @@ def main():
 
 
             step = {}
-            step['comment'] = 'Run CubiCal with f-slope solver'
+            step['comment'] = 'Run QuartiCal, delay and offset self-calibration'
             step['dependency'] = 'WSDMA'+code
             step['id'] = 'CL2GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             step['pbs_config'] = cfg.PBS_WSCLEAN
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_cubical(parset = cfg.CAL_2GC_DELAYCAL_PARSET,
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall += gen.generate_syscall_quartical(config = cfg.CAL_2GC_DELAYCAL_CONFIG,
                     myms = myms,
-                    extra_args = '--out-dir '+k_outdir+' --out-name '+k_outname+' --k-save-to '+k_saveto)
+                    gain_dir = k_gaindir,
+                    log_dir = k_logdir,
+                    threads = gen.job_cpus(step,INFRASTRUCTURE))
+            step['syscall'] = syscall
+            steps.append(step)
+
+
+            step = {}
+            step['comment'] = 'Plot the 2GC delay solutions'
+            step['dependency'] = 'CL2GC'+code
+            step['id'] = 'PLK2G'+code
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall += 'python3 '+OXKAT+'/PLOT_quartical_gains.py '+k_gaindir
             step['syscall'] = syscall
             steps.append(step)
 

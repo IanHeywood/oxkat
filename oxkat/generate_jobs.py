@@ -472,29 +472,44 @@ def generate_syscall_casa(casascript,casalogfile='',extra_args=''):
     return syscall
 
 
-def generate_syscall_cubical(parset,myms,extra_args=''):
+def generate_syscall_quartical(config,
+                          myms,
+                          gain_dir,
+                          log_dir,
+                          threads = 0,
+                          overrides = {}):
 
-    # now = timenow()
-    # outname = 'cube_'+prefix+'_'+myms.split('/')[-1]+'_'+now
+    """ Return a goquartical call using a YAML config, with the MS, output
+    locations and thread count (and any further section.option=value
+    overrides) given on the command line, which take precedence over the
+    YAML file.
+    """
 
-    # # Debugging stuff
-    # syscall = 'bash -c "/sbin/sysctl vm.max_map_count ; '
-    # syscall += 'df -h /dev/shm ; '
-
-    # syscall += 'gocubical '+parset+' '
-    # syscall += '--data-ms='+myms+' '
-    # syscall += '--out-name='+outname
-
-    # # Move output to logs...
-    # syscall += ' ; mv '+outname+'* '+LOGS+'"'
-
-    syscall = 'gocubical '+parset+' '
-    syscall += '--data-ms='+myms+' '
-    if extra_args != '':
-        syscall += extra_args
-#        syscall += '--out-name '+outname+' '
+    syscall = 'goquartical '+config+' '
+    syscall += 'input_ms.path='+myms+' '
+    syscall += 'output.gain_directory='+gain_dir+' '
+    syscall += 'output.log_directory='+log_dir+' '
+    syscall += 'dask.threads='+str(threads)+' '
+    for key in overrides:
+        syscall += key+'="'+str(overrides[key])+'" '
 
     return syscall
+
+
+def job_cpus(step,infrastructure):
+
+    """ Number of CPUs a step's job will be allocated, for tools that need
+    telling how many threads to use. 0 (= all available) on a node.
+    """
+
+    if infrastructure in ['idia','hippo']:
+        cpus = int(step.get('slurm_config',cfg.SLURM_DEFAULTS)['CPUS'])
+        if infrastructure == 'hippo':
+            cpus = min(cpus,20) # matches the hippo override in job_handler
+        return cpus
+    elif infrastructure == 'chpc':
+        return int(step.get('pbs_config',cfg.PBS_DEFAULTS)['PPN'])
+    return 0
 
 
 def generate_syscall_tricolour(myms = '',

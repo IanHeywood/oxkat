@@ -1,0 +1,42 @@
+# QuartiCal config for 2GC: delay (phase slope + offset) self-calibration of
+# the target against the MODEL_DATA predicted from the masked DATA image.
+#
+# Translated from the former CubiCal parset (2GC_delaycal.parset):
+#   K f-slope, time-int 4, freq-int 1024 (= whole band) -> delay_and_offset,
+#   time_interval 4, freq_interval 0. Chunked by scan, 36 timeslots.
+#
+# The setup script sets input_ms.path, output.gain_directory,
+# output.log_directory and dask.threads on the command line.
+
+input_ms:
+  data_column: DATA
+  weight_column: WEIGHT_SPECTRUM
+  time_chunk: 36
+  freq_chunk: 0
+  group_by: [SCAN_NUMBER, FIELD_ID, DATA_DESC_ID]
+  select_uv_range: [100, 0]       # CubiCal min-bl = 100 m
+
+input_model:
+  recipe: MODEL_DATA
+
+solver:
+  terms: [K]
+  iter_recipe: [50]
+  convergence_fraction: 0.99
+  convergence_criteria: 1.0e-06
+  propagate_flags: true
+
+K:
+  type: delay_and_offset
+  time_interval: 4
+  freq_interval: 0
+  initial_estimate: true
+
+mad_flags:
+  enable: false                   # CubiCal madmax was disabled
+
+output:
+  products: [corrected_data]
+  columns: [CORRECTED_DATA]
+  flags: true
+  overwrite: false

@@ -62,7 +62,7 @@ NODE_CONTAINER_PATH = [HOME+'/containers/']
 
 ASTROPY_PATTERN = 'oxkat-0.41'
 CASA_PATTERN = 'oxkat-0.41'
-CUBICAL_PATTERN = 'oxkat-0.41'
+QUARTICAL_PATTERN = 'oxkat-0.41'
 DDFACET_PATTERN = 'oxkat-0.41'
 KILLMS_PATTERN = 'oxkat-0.41'
 OWLCAT_PATTERN = 'oxkat-0.41'
@@ -314,8 +314,8 @@ CAL_2GC_UVRANGE = '>150m'            # Selection for baselines to include during
 CAL_2GC_PSOLINT = '64s'              # Solution interval for phase-only selfcal
 CAL_2GC_APSOLINT = 'inf'             # Solution interval for amplitude and phase selfcal
 
-# CubiCal
-CAL_2GC_DELAYCAL_PARSET = DATA+'/cubical/2GC_delaycal.parset'
+# QuartiCal
+CAL_2GC_DELAYCAL_CONFIG = DATA+'/quartical/2GC_delaycal.yaml'
 
 
 # ------------------------------------------------------------------------
@@ -328,7 +328,7 @@ CAL_3GC_PEEL_BRIGGS = -0.6
 CAL_3GC_PEEL_DIR1COLNAME = 'DIR1_DATA'
 CAL_3GC_PEEL_REGION = ''  # Specify DS9 peeling region 
                           # Leave blank to search for <fieldname>*peel*.reg in the current path
-CAL_3GC_PEEL_PARSET = DATA+'/cubical/3GC_peel.parset'
+CAL_3GC_PEEL_CONFIG = DATA+'/quartical/3GC_peel.yaml'
 CAL_3GC_FACET_REGION = '' # Specify DS9 region to define tessel centres
                           # Leave blank to search for <fieldname>*facet*.reg in the current path
                           # Regions specified here and above will apply to all fields, and so can

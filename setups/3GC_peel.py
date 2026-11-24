@@ -49,7 +49,8 @@ def main():
         CONTAINER_RUNNER=''
 
 
-    CUBICAL_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.CUBICAL_PATTERN,USE_SINGULARITY)
+    ASTROPY_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.ASTROPY_PATTERN,USE_SINGULARITY)
+    QUARTICAL_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.QUARTICAL_PATTERN,USE_SINGULARITY)
     WSCLEAN_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.WSCLEAN_PATTERN,USE_SINGULARITY)
 
 
@@ -128,9 +129,9 @@ def main():
                 mask = 'auto'
 
 
-            # Generate output dir for CubiCal
-            outdir = GAINTABLES+'/peeling_'+filename_targetname+'_'+stamp+'.cc/'
-            outname = 'peeling_'+filename_targetname+'_'+stamp
+            # Output locations for QuartiCal
+            peel_gaindir = GAINTABLES+'/peeling_'+filename_targetname+'_'+stamp+'.qc'
+            peel_logdir = cfg.LOGS+'/peeling_'+filename_targetname+'_'+stamp+'.qc'
 
 
             gen.print_spacer()
@@ -178,7 +179,7 @@ def main():
             step['comment'] = 'Fix any NaN values in blanked wsclean sub-band models'
             step['dependency'] = 0
             step['id'] = 'FXNAN'+code
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/fix_nan_models.py '+prepeel_img_prefix+'-0'
             step['syscall'] = syscall
             steps.append(step)
@@ -189,7 +190,7 @@ def main():
             step['comment'] = 'Extract problem source defined by region into a separate set of model images'
             step['dependency'] = 1
             step['id'] = 'IMSPL'+code
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+OXKAT+'/3GC_split_model_images.py '
             syscall += '--region '+CAL_3GC_PEEL_REGION+' '
             syscall += '--prefix '+prepeel_img_prefix+' '
@@ -216,7 +217,7 @@ def main():
             step['comment'] = 'Add '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' column to '+myms
             step['dependency'] = 3
             step['id'] = 'ADDIR'+code
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/add_MS_column.py '
             syscall += '--colname '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' '
             syscall += myms
@@ -229,7 +230,7 @@ def main():
             step['comment'] = 'Copy MODEL_DATA to '+cfg.CAL_3GC_PEEL_DIR1COLNAME
             step['dependency'] = 4
             step['id'] = 'CPMOD'+code
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
             syscall += '--fromcol MODEL_DATA '
             syscall += '--tocol '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' '
@@ -257,7 +258,7 @@ def main():
             step['comment'] = 'Copy CORRECTED_DATA to DATA'
             step['dependency'] = 6
             step['id'] = 'CPCOR'+code
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
             syscall += '--fromcol CORRECTED_DATA '
             syscall += '--tocol DATA '
@@ -268,13 +269,29 @@ def main():
 
             step = {}
             step['step'] = 8
-            step['comment'] = 'Run CubiCal to solve for G (full model) and dE (problem source), peel out problem source'
+            step['comment'] = 'Run QuartiCal to solve for G (full model) and dE (problem source), peel out problem source'
             step['dependency'] = 7
             step['id'] = 'CL3GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             step['pbs_config'] = cfg.PBS_WSCLEAN
-            syscall = CONTAINER_RUNNER+CUBICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_cubical(parset=cfg.CAL_3GC_PEEL_PARSET, myms=myms, extra_args='--out-name '+outname+' --out-dir '+outdir)
+            dir1 = cfg.CAL_3GC_PEEL_DIR1COLNAME
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall += gen.generate_syscall_quartical(config = cfg.CAL_3GC_PEEL_CONFIG,
+                    myms = myms,
+                    gain_dir = peel_gaindir,
+                    log_dir = peel_logdir,
+                    threads = gen.job_cpus(step,INFRASTRUCTURE),
+                    overrides = {'input_model.recipe':'MODEL_DATA~'+dir1+':'+dir1})
+            step['syscall'] = syscall
+            steps.append(step)
+
+
+            step = {}
+            step['comment'] = 'Plot the peeling solutions'
+            step['dependency'] = 'CL3GC'+code
+            step['id'] = 'PLPEL'+code
+            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
+            syscall += 'python3 '+OXKAT+'/PLOT_quartical_gains.py '+peel_gaindir
             step['syscall'] = syscall
             steps.append(step)
 

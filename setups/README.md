@@ -81,7 +81,7 @@ The `2GC.py` script performs direction-independent self-calibration. The followi
 
 * [Predict model visibilities]() based on the resulting clean component model using `wsclean`.
 
-* [Self calibrate]() the data. The default script now uses CubiCal for this process.
+* [Self calibrate]() the data for delays and phase offsets using `QuartiCal`, writing `CORRECTED_DATA`. Solutions are stored in `GAINTABLES/delaycal_<field>_<timestamp>.qc` and plotted to `GAINPLOTS`. The solver settings are in [`data/quartical/2GC_delaycal.yaml`](../data/quartical/2GC_delaycal.yaml).
 
 * [Masked deconvolution]() of the `CORRECTED_DATA` using `wsclean`.
 
@@ -100,7 +100,7 @@ The default `oxkat` settings have automatically produced decent full-band contin
 
 ## 3GC
 
-3GC scripts perform direction-dependent self-calibration. `oxkat` has two standard recipes in the form of the `3GC_peel.py` and `3GC_facet.py` script. The first script uses `wsclean` to model and `CubiCal` to peel a single, strong problem source from the visibilities and leave a residual set of visibilities to be subsequently imaged. The second script uses `killMS` to derive directional gain corrections that are then applied by `DDFacet` during imaging. This is far more likely to be required than the peeling stage, however if both are required then peeling must be done first.
+3GC scripts perform direction-dependent self-calibration. `oxkat` has two standard recipes in the form of the `3GC_peel.py` and `3GC_facet.py` script. The first script uses `wsclean` to model and `QuartiCal` to peel a single, strong problem source from the visibilities and leave a residual set of visibilities to be subsequently imaged. The second script uses `killMS` to derive directional gain corrections that are then applied by `DDFacet` during imaging. This is far more likely to be required than the peeling stage, however if both are required then peeling must be done first.
 
 At present, user input is required for both of the 3GC recipes, in the form of DS9 region files (circles only, at present). For peeling, the region file must define the outline of a single problem source. The peeling region can be passed to the setup script via the `CAL_3GC_PEEL_REGION` parameter in [`config.py`](oxkat/config.py). The source defined by this region will then be peeled from all of the target sources in the MS, an example use-case being a close-packed mosaic that are all blighted by the same problem source. Alternatively a region file of the format `*<fieldname>*peel*.reg` can be placed in the working folder, and this will be picked up automatically. Fields that do not have a corresponding region file will not be peeled.
 
@@ -118,7 +118,7 @@ If your original MS has multiple fields then move the target Measurement Sets th
 
 * [Predict model visibilites]() for the full sky model and store these in `MODEL_DATA`.
 
-* [Peel the problem source]() using `CubiCal`, storing the corrected visibilites with the `DIR1_DATA` subtracted in `CORRECTED_DATA`.
+* [Peel the problem source]() using `QuartiCal`, solving for direction-independent gains on the full model and a direction-dependent gain on the problem source, and storing the corrected visibilities with the `DIR1_DATA` direction subtracted in `CORRECTED_DATA`. Solutions are stored in `GAINTABLES/peeling_<field>_<timestamp>.qc` and plotted to `GAINPLOTS`. The solver settings are in [`data/quartical/3GC_peel.yaml`](../data/quartical/3GC_peel.yaml).
 
 The `CORRECTED_DATA` column must then be imaged, or the resulting MS can be passed to `3GC_facet.py` for further direction-dependent corrections.
 

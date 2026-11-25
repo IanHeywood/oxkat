@@ -56,7 +56,7 @@ This stage mostly involves using `CASA` to execute the provided processing scrip
 
 * [Plot the gain tables]() using `ragavi-gains`.
 
-* [Autoflag the target data]() using `tricolour` on the `CORRECTED_DATA` column. This runs as parallel jobs over the target scans' sub-MSs. By default there is one job per target scan; set `PRE_TRICOLOUR_JOBS` in [`config.py`](../oxkat/config.py) to group the scans into fewer jobs.
+* [Autoflag the target data]() using `tricolour` on the `CORRECTED_DATA` column. This runs as a SLURM array job with one task per target scan sub-MS, and the next step waits until every task has succeeded. `SLURM_ARRAY_MAX_CONCURRENT` in [`config.py`](../oxkat/config.py) limits how many tasks run at once.
 
 * [Split the target data]() out into individual Measurement Sets, with the reference-calibrated data in the `DATA` column of the MS.
 

@@ -91,12 +91,10 @@ def main():
 
     target_ids = [str(x) for x in project_info['target_ids']]
     target_scans = [scan for (scan,field) in selected if field in target_ids]
-    tricolour_chunks = mms.chunk(target_scans,cfg.PRE_TRICOLOUR_JOBS)
 
     print(gen.col('Working MMS')+working_ms)
     print(gen.col('Scans selected')+str(len(selected)))
     print(gen.col('Target scans')+str(len(target_scans)))
-    print(gen.col('Tricolour jobs')+str(len(tricolour_chunks)))
     gen.print_spacer()
 
 
@@ -153,33 +151,27 @@ def main():
     steps.append(step)
 
 
-    # Tricolour on the calibrated target scans, in parallel over sub-MSs
+    # Tricolour on the calibrated target scans: one array task per target
+    # scan sub-MS. The split waits for the whole array to succeed.
 
-    tricolour_ids = []
-    for i in range(0,len(tricolour_chunks)):
-        scans = ','.join(tricolour_chunks[i])
-        step_id = 'TRI'+str(i).zfill(3)+code
-        find_call = CONTAINER_RUNNER+TRICOLOUR_CONTAINER+' ' if USE_SINGULARITY else ''
-        find_call += 'python3 '+cfg.OXKAT+'/find_subms.py '+working_ms+' '+scans
-        tric_call = CONTAINER_RUNNER+TRICOLOUR_CONTAINER+' ' if USE_SINGULARITY else ''
-        tric_call += gen.generate_syscall_tricolour(myms = '${SUBMS}',
+    if len(target_scans) > 0:
+        runner = CONTAINER_RUNNER+TRICOLOUR_CONTAINER+' ' if USE_SINGULARITY else ''
+        tric_call = runner+gen.generate_syscall_tricolour(myms = '${SUBMS}',
                         config = cfg.DATA+'/tricolour/target_flagging_1_narrow.yaml',
                         datacol = 'CORRECTED_DATA',
                         strategy = 'polarisation')
         step = {}
-        step['comment'] = 'Run Tricolour on target scan(s) '+scans
+        step['comment'] = 'Run Tricolour on target scans '+','.join(target_scans)+' (one array task per scan)'
         step['dependency'] = 'CL1GC'+code
-        step['id'] = step_id
+        step['id'] = 'TRICO'+code
         step['slurm_config'] = cfg.SLURM_TRICOLOUR
-        step['syscall'] = ('SUBMSS=$('+find_call+') || exit 1; '
-                           'for SUBMS in ${SUBMSS}; do '+tric_call+' || exit 1; done')
+        step['tasks'] = gen.per_scan_tasks(working_ms,target_scans,runner,tric_call)
         steps.append(step)
-        tricolour_ids.append(step_id)
 
 
     step = {}
     step['comment'] = 'Split the corrected target data'
-    step['dependency'] = tricolour_ids if tricolour_ids else 'CL1GC'+code
+    step['dependency'] = 'TRICO'+code if len(target_scans) > 0 else 'CL1GC'+code
     step['id'] = 'SPTRG'+code
     syscall = CONTAINER_RUNNER+CASA_CONTAINER+' ' if USE_SINGULARITY else ''
     syscall += gen.generate_syscall_casa(casascript=cfg.OXKAT+'/1GC_09_casa_split_targets.py')

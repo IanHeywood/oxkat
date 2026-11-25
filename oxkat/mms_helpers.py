@@ -102,24 +102,6 @@ def select_scans(scan_list, field_list, name_to_id, pre_fields='', pre_scans='')
     return selected
 
 
-def chunk(items, njobs):
-
-    """ Split items into at most njobs contiguous, near-equal chunks.
-    njobs <= 0 means one chunk per item.
-    """
-
-    if njobs <= 0 or njobs >= len(items):
-        return [[item] for item in items]
-    size, extra = divmod(len(items), njobs)
-    chunks = []
-    start = 0
-    for i in range(njobs):
-        end = start + size + (1 if i < extra else 0)
-        chunks.append(items[start:end])
-        start = end
-    return chunks
-
-
 def subms_map_file(working_ms):
 
     """ Path of the JSON file that maps scan numbers to sub-MS paths """

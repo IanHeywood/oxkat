@@ -81,6 +81,7 @@ SLURM_RESERVATION = '' # e.g. lsp-mightee
 
 SLURM_NODELIST = '' # Specify node(s) to use
 SLURM_EXCLUDE = 'highmem-003' # Specify node(s) to exclude
+SLURM_ARRAY_MAX_CONCURRENT = 0 # Max simultaneous tasks for per-scan (array) jobs, 0 = no limit
 
 
 SLURM_DEFAULTS = {
@@ -144,8 +145,6 @@ PRE_FIELDS = ''                      # Comma-separated list of fields to select 
 PRE_SCANS = ''                       # Comma-separated list of scans to select from raw MS
 PRE_NCHANS = 1024                    # Integer number of channels for working MS
 PRE_TIMEBIN = ''                     # Integration time for working MS, e.g. '8s', leave empty for no time averaging
-PRE_TRICOLOUR_JOBS = 0               # Number of parallel tricolour jobs over the target scans in the working MMS
-                                     # 0 = one job per target scan, otherwise scans are grouped into this many jobs
 
 # Reference antennas
 CAL_1GC_REF_ANT = 'auto'             # Comma-separated list to manually specify refant(s)

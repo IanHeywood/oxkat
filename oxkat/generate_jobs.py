@@ -187,12 +187,28 @@ def job_handler(syscall,
                 jobname,
                 infrastructure,
                 dependency = None,
+                tasks = None,
+                max_concurrent = cfg.SLURM_ARRAY_MAX_CONCURRENT,
                 slurm_config = cfg.SLURM_DEFAULTS,
                 slurm_account = cfg.SLURM_ACCOUNT,
                 slurm_reservation = cfg.SLURM_RESERVATION,
                 slurm_nodelist = cfg.SLURM_NODELIST,
                 slurm_exclude = cfg.SLURM_EXCLUDE,
                 bind = cfg.BIND):
+
+    """ Write the job script for one step and return the line that submits
+    (idia) or runs (node) it.
+
+    If tasks is a list of commands then syscall is ignored. On idia the step
+    becomes a SLURM array job with one task per command, at most
+    max_concurrent running at once (0 = no limit); a dependency on the
+    array's job ID is satisfied once every task has succeeded. On a node the
+    tasks run one after another.
+    """
+
+    if tasks is not None and len(tasks) == 1:
+        syscall = tasks[0]
+        tasks = None
 
 
     if infrastructure == 'idia':
@@ -206,7 +222,21 @@ def job_handler(syscall,
         slurm_mem = slurm_config['MEM']
         
         slurm_runfile = cfg.SCRIPTS+'/slurm_'+jobname+'.sh'
-        slurm_logfile = cfg.LOGS+'/slurm_'+jobname+'.log'
+        if tasks is None:
+            slurm_logfile = cfg.LOGS+'/slurm_'+jobname+'.log'
+            slurm_array = ''
+            command = '( '+syscall+' )\n'
+        else:
+            slurm_logfile = cfg.LOGS+'/slurm_'+jobname+'_%a.log'
+            slurm_array = '#SBATCH --array=0-'+str(len(tasks)-1)
+            if int(max_concurrent) > 0:
+                slurm_array += '%'+str(int(max_concurrent))
+            slurm_array += '\n'
+            command = 'case $SLURM_ARRAY_TASK_ID in\n'
+            for k in range(0,len(tasks)):
+                command += str(k)+') ( '+tasks[k]+' ) ;;\n'
+            command += '*) echo "No command for array task $SLURM_ARRAY_TASK_ID"; false ;;\n'
+            command += 'esac\n'
 
         # afterok: start only once every listed job has completed successfully.
         # --kill-on-invalid-dep: if one of them fails, cancel this job (and so
@@ -247,12 +277,13 @@ def job_handler(syscall,
             '#SBATCH --cpus-per-task='+slurm_cpus+'\n',
             '#SBATCH --mem='+slurm_mem+'\n',
             '#SBATCH --output='+slurm_logfile+'\n',
+            slurm_array,
             slurm_nodelist,
             slurm_exclude,
             slurm_account,
             slurm_reservation,
             'SECONDS=0\n',
-            '( '+syscall+' )\n',
+            command,
             'STATUS=$?\n',
             'echo "****ELAPSED "$SECONDS" '+jobname+'"\n',
             '# Exit with the status of the command so SLURM records failures\n',
@@ -263,8 +294,15 @@ def job_handler(syscall,
 
     elif infrastructure == 'node':
 
-        node_logfile = cfg.LOGS+'/oxk_'+jobname+'.log'
-        run_command = '( '+syscall+' ) | tee '+node_logfile
+        if tasks is None:
+            node_logfile = cfg.LOGS+'/oxk_'+jobname+'.log'
+            run_command = '( '+syscall+' ) | tee '+node_logfile
+        else:
+            lines = []
+            for k in range(0,len(tasks)):
+                node_logfile = cfg.LOGS+'/oxk_'+jobname+'_'+str(k)+'.log'
+                lines.append('( '+tasks[k]+' ) | tee '+node_logfile)
+            run_command = '\n'.join(lines)
         
 
     run_command += '\n'
@@ -299,8 +337,9 @@ def write_submit_file(blocks,submit_file,infrastructure):
 
     blocks is a list of dicts, one per independent chain of jobs (e.g. one
     per target), each with keys:
-        steps     : list of step dicts (id, comment, syscall, dependency,
-                    optional slurm_config)
+        steps     : list of step dicts (id, comment, dependency, and either
+                    syscall, or tasks (a list of commands, run as an
+                    array job), optional slurm_config)
         kill_file : path of the kill script for this block
         label     : optional heading written into the submit script
 
@@ -339,7 +378,8 @@ def write_submit_file(blocks,submit_file,infrastructure):
 
             dependency = resolve_dependency(steps,step['dependency'])
 
-            run_command = job_handler(syscall = step['syscall'],
+            run_command = job_handler(syscall = step.get('syscall'),
+                            tasks = step.get('tasks'),
                             jobname = step['id'],
                             infrastructure = infrastructure,
                             dependency = dependency,
@@ -420,6 +460,21 @@ def generate_syscall_quartical(config,
         syscall += key+'="'+str(overrides[key])+'" '
 
     return syscall
+
+
+def per_scan_tasks(working_ms,scans,find_runner,command):
+
+    """ Build one array-task command per scan of an MMS. Each task looks up
+    the sub-MS that holds its scan (oxkat/find_subms.py, run with
+    find_runner, e.g. a container prefix) and runs command with ${SUBMS}
+    replaced by that sub-MS. A task fails if its scan can't be found.
+    """
+
+    tasks = []
+    for scan in scans:
+        find_call = find_runner+'python3 '+cfg.OXKAT+'/find_subms.py '+working_ms+' '+str(scan)
+        tasks.append('SUBMS=$('+find_call+') || exit 1; '+command)
+    return tasks
 
 
 def job_cpus(step,infrastructure):

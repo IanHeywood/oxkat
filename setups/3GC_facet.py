@@ -150,7 +150,6 @@ def main():
 
 
             step = {}
-            step['step'] = 0
             step['comment'] = 'Run DDFacet, masked deconvolution of CORRECTED_DATA column of '+myms
             step['dependency'] = None
             step['id'] = 'DDCMA'+code
@@ -166,9 +165,8 @@ def main():
 
 
             step = {}
-            step['step'] = 1
             step['comment'] = 'Convert the DS9 region into a numpy file that killMS will recognise'
-            step['dependency'] = 0
+            step['dependency'] = 'DDCMA'+code
             step['id'] = 'RG2NP'+code
             syscall = CONTAINER_RUNNER+DDFACET_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/reg2npy.py '+CAL_3GC_FACET_REGION
@@ -177,9 +175,8 @@ def main():
 
 
             step = {}
-            step['step'] = 2
             step['comment'] = 'Run killMS'
-            step['dependency'] = 1
+            step['dependency'] = 'RG2NP'+code
             step['id'] = 'KILMS'+code
             step['slurm_config'] = cfg.SLURM_HIGHMEM
             step['slurm_exclude'] = 'highmem-003' 
@@ -194,9 +191,8 @@ def main():
 
 
             step = {}
-            step['step'] = 3
             step['comment'] = 'Plot killMS solutions'
-            step['dependency'] = 2
+            step['dependency'] = 'KILMS'+code
             step['id'] = 'PLKMS'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+OXKAT+'/PLOT_killMS_sols.py '+myms+' killms-'+cfg.KMS_SOLVERTYPE
@@ -205,9 +201,8 @@ def main():
 
 
             step = {}
-            step['step'] = 4
             step['comment'] = 'Run DDFacet on CORRECTED_DATA of '+myms+', applying killMS solutions'
-            step['dependency'] = 2
+            step['dependency'] = 'KILMS'+code
             step['id'] = 'DDKMA'+code
             step['slurm_config'] = cfg.SLURM_HIGHMEM
             syscall = CONTAINER_RUNNER+DDFACET_CONTAINER+' ' if USE_SINGULARITY else ''
@@ -225,9 +220,8 @@ def main():
 
 
             step = {}
-            step['step'] = 4
             step['comment'] = 'Apply primary beam correction to '+targetname+' 2GC DDFacet image'
-            step['dependency'] = 0
+            step['dependency'] = 'DDCMA'+code
             step['id'] = 'PBCO1'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/pbcor_katbeam.py --band '+band[0]+' --freqaxis 4 '+ddf_img_prefix+'.app.restored.fits'
@@ -236,9 +230,8 @@ def main():
 
 
             step = {}
-            step['step'] = 5
             step['comment'] = 'Apply primary beam correction to '+targetname+' 3GC DDFacet image'
-            step['dependency'] = 4
+            step['dependency'] = 'DDKMA'+code
             step['id'] = 'PBCO2'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/pbcor_katbeam.py --band '+band[0]+' --freqaxis 4 '+kms_img_prefix+'.app.restored.fits'

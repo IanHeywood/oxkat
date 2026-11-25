@@ -270,21 +270,22 @@ def job_handler(syscall,
 
 def resolve_dependency(steps,dependency):
 
-    """ Map a step's dependency (None, a step index, a step ID, or a list of
-    any of these) onto a list of step IDs.
+    """ Normalise a step's dependency (None, a step ID, or a list of step
+    IDs) to None or a list of IDs, checking that each ID belongs to a step
+    defined earlier in the same block.
     """
 
     if dependency is None:
         return None
     if not isinstance(dependency,list):
         dependency = [dependency]
-    ids = []
+    known = [step['id'] for step in steps]
     for dep in dependency:
-        if isinstance(dep,int):
-            ids.append(steps[dep]['id'])
-        else:
-            ids.append(dep)
-    return ids
+        if not isinstance(dep,str):
+            raise TypeError('Step dependencies must be step IDs, not '+repr(dep))
+        if dep not in known:
+            raise ValueError('Dependency '+dep+' is not the ID of a step in this block')
+    return dependency
 
 
 def write_submit_file(blocks,submit_file,infrastructure):

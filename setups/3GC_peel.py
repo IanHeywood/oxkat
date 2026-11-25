@@ -151,7 +151,6 @@ def main():
 
 
             step = {}
-            step['step'] = 0
             step['comment'] = 'Run masked wsclean, high freq/angular resolution, on CORRECTED_DATA column of '+myms
             step['dependency'] = None
             step['id'] = 'WSDMA'+code
@@ -174,9 +173,8 @@ def main():
 
 
             step = {}
-            step['step'] = 1
             step['comment'] = 'Fix any NaN values in blanked wsclean sub-band models'
-            step['dependency'] = 0
+            step['dependency'] = 'WSDMA'+code
             step['id'] = 'FXNAN'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/fix_nan_models.py '+prepeel_img_prefix+'-0'
@@ -185,9 +183,8 @@ def main():
 
 
             step = {}
-            step['step'] = 2
             step['comment'] = 'Extract problem source defined by region into a separate set of model images'
-            step['dependency'] = 1
+            step['dependency'] = 'FXNAN'+code
             step['id'] = 'IMSPL'+code
             syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+OXKAT+'/3GC_split_model_images.py '
@@ -198,9 +195,8 @@ def main():
 
 
             step = {}
-            step['step'] = 3
             step['comment'] = 'Predict problem source visibilities into MODEL_DATA column of '+myms
-            step['dependency'] = 2
+            step['dependency'] = 'IMSPL'+code
             step['id'] = 'WS1PR'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
@@ -211,9 +207,8 @@ def main():
 
 
             step = {}
-            step['step'] = 4
             step['comment'] = 'Add '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' column to '+myms
-            step['dependency'] = 3
+            step['dependency'] = 'WS1PR'+code
             step['id'] = 'ADDIR'+code
             syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/add_MS_column.py '
@@ -224,9 +219,8 @@ def main():
 
 
             step = {}
-            step['step'] = 5
             step['comment'] = 'Copy MODEL_DATA to '+cfg.CAL_3GC_PEEL_DIR1COLNAME
-            step['dependency'] = 4
+            step['dependency'] = 'ADDIR'+code
             step['id'] = 'CPMOD'+code
             syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
@@ -238,9 +232,8 @@ def main():
 
 
             step = {}
-            step['step'] = 6
             step['comment'] = 'Predict full sky model visibilities into MODEL_DATA column of '+myms
-            step['dependency'] = 5
+            step['dependency'] = 'CPMOD'+code
             step['id'] = 'WS2PR'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
@@ -251,9 +244,8 @@ def main():
 
 
             step = {}
-            step['step'] = 7
             step['comment'] = 'Copy CORRECTED_DATA to DATA'
-            step['dependency'] = 6
+            step['dependency'] = 'WS2PR'+code
             step['id'] = 'CPCOR'+code
             syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
@@ -265,9 +257,8 @@ def main():
 
 
             step = {}
-            step['step'] = 8
             step['comment'] = 'Run QuartiCal to solve for G (full model) and dE (problem source), peel out problem source'
-            step['dependency'] = 7
+            step['dependency'] = 'CPCOR'+code
             step['id'] = 'CL3GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
             dir1 = cfg.CAL_3GC_PEEL_DIR1COLNAME

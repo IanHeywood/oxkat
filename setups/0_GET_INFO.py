@@ -62,7 +62,6 @@ def main():
 
 
     step = {}
-    step['step'] = 0
     step['comment'] = 'Run setup script to generate project_info json file'
     step['dependency'] = None
     step['id'] = 'INFO_'+code

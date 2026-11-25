@@ -49,30 +49,21 @@ def print_spacer():
 
 def set_infrastructure(args):
 
-    if len(args) == 1:
-        print(col()+'Please specify infrastructure (idia / chpc / hippo / node)')
+    """ Infrastructure is 'idia' (jobs submitted to SLURM) or 'node'
+    (jobs run in sequence on the current machine).
+    """
+
+    if len(args) == 1 or args[1].lower() not in ['idia','node']:
+        print(col()+'Please specify infrastructure (idia / node)')
         print_spacer()
         sys.exit()
 
-    if args[1].lower() not in ['idia','chpc','hippo','node']:
-        print(col()+'Please specify infrastructure (idia / chpc / hippo / node)')
-        print_spacer()
-        sys.exit()
-
-    if args[1].lower() == 'idia':
-        infrastructure = 'idia'
+    infrastructure = args[1].lower()
+    if infrastructure == 'idia':
         CONTAINER_PATH = cfg.IDIA_CONTAINER_PATH
-    elif args[1].lower() == 'chpc':
-        infrastructure = 'chpc'
-        CONTAINER_PATH = cfg.CHPC_CONTAINER_PATH
-    elif args[1].lower() == 'node':
-        infrastructure = 'node'
+    else:
         CONTAINER_PATH = cfg.NODE_CONTAINER_PATH
-    elif args[1].lower() == 'hippo':
-        infrastructure = 'hippo'
-        CONTAINER_PATH = None
 
-        
     print(col('Infrastructure')+infrastructure.upper())
     if cfg.USE_SINGULARITY:
         print(col('Singularity')+'Enabled')
@@ -92,7 +83,7 @@ def get_container(pathlist,pattern,use_singularity):
     # Call another function to print it
 
     # For running without containers
-    if pathlist is None: # Retain backwards compatibility with hippo fix
+    if pathlist is None: # No container search path configured
         return ''
     if not use_singularity:
         return ''
@@ -184,7 +175,7 @@ def dependency_string(dependency):
 
     """ Turn a job ID, or a list of job IDs, into a colon-separated list of
     the bash variables that will hold the scheduler's job numbers, e.g.
-    ['A','B'] -> ${A}:${B}. Works for both SLURM and PBS afterok syntax.
+    ['A','B'] -> ${A}:${B}, for SLURM's afterok syntax.
     """
 
     if isinstance(dependency,str):
@@ -201,23 +192,10 @@ def job_handler(syscall,
                 slurm_reservation = cfg.SLURM_RESERVATION,
                 slurm_nodelist = cfg.SLURM_NODELIST,
                 slurm_exclude = cfg.SLURM_EXCLUDE,
-                pbs_config = cfg.PBS_DEFAULTS,
                 bind = cfg.BIND):
-                # slurm_time=cfg.SLURM_TIME,
-                # slurm_partition=cfg.SLURM_PARTITION,
-                # slurm_ntasks=cfg.SLURM_NTASKS,
-                # slurm_nodes=cfg.SLURM_NODES,
-                # slurm_cpus=cfg.SLURM_CPUS,
-                # slurm_mem=cfg.SLURM_MEM,
-                # pbs_program=cfg.PBS_PROGRAM,
-                # pbs_walltime=cfg.PBS_WALLTIME,
-                # pbs_queue=cfg.PBS_QUEUE,
-                # pbs_nodes=cfg.PBS_NODES,
-                # pbs_ppn=cfg.PBS_PPN,
-                # pbs_mem=cfg.PBS_MEM):
 
 
-    if infrastructure == 'idia' or infrastructure == 'hippo':
+    if infrastructure == 'idia':
 
 
         slurm_time = slurm_config['TIME']
@@ -227,17 +205,6 @@ def job_handler(syscall,
         slurm_cpus = slurm_config['CPUS']
         slurm_mem = slurm_config['MEM']
         
-        # HACK: Override idia settings if hippo here
-        # (really this should be broken down as slurm vs. non-slurm scheduler
-        if infrastructure == 'hippo':
-            if int(slurm_cpus) > 20:
-                slurm_cpus='20'
-            if int(slurm_cpus) < 20:
-                slurm_mem = '60000'
-            else:
-                slurm_mem = '64000'
-            slurm_partition = 'debug'
-
         slurm_runfile = cfg.SCRIPTS+'/slurm_'+jobname+'.sh'
         slurm_logfile = cfg.LOGS+'/slurm_'+jobname+'.log'
 
@@ -289,43 +256,6 @@ def job_handler(syscall,
 
         make_executable(slurm_runfile)
 
-    elif infrastructure == 'chpc':
-
-        pbs_program = pbs_config['PROGRAM']
-        pbs_walltime = pbs_config['WALLTIME']
-        pbs_queue = pbs_config['QUEUE']
-        pbs_nodes = pbs_config['NODES']
-        pbs_ppn = pbs_config['PPN']
-        pbs_mem = pbs_config['MEM']
-
-        pbs_runfile = cfg.SCRIPTS+'/pbs_'+jobname+'.sh'
-        pbs_logfile = cfg.LOGS+'/pbs_'+jobname+'.log'
-        pbs_errfile = cfg.LOGS+'/pbs_'+jobname+'.err'
-
-        run_command = jobname+"=`qsub "
-        if dependency:
-            run_command += '-W depend=afterok:'+dependency_string(dependency)+' '
-        run_command += pbs_runfile+" | awk '{print $1}'`"
-
-        f = open(pbs_runfile,'w')
-        f.writelines(['#!/bin/bash\n',
-            '#PBS -N '+jobname+'\n',
-            '#PBS -P '+pbs_program+'\n'
-            '#PBS -l walltime='+pbs_walltime+'\n',
-            '#PBS -l nodes='+pbs_nodes+':ppn='+pbs_ppn+',mem='+pbs_mem+'\n',
-            '#PBS -q '+pbs_queue+'\n'
-            '#PBS -o '+pbs_logfile+'\n'
-            '#PBS -e '+pbs_errfile+'\n'
-            'SECONDS=0\n'
-            'module load chpc/singularity\n'
-            'cd '+cfg.CWD+'\n',
-            syscall+'\n',
-            'echo "****ELAPSED "$SECONDS" "'+jobname+'"\n',
-            'sleep 10\n'])
-        f.close()
-
-        make_executable(pbs_runfile)
-
     elif infrastructure == 'node':
 
         node_logfile = cfg.LOGS+'/oxk_'+jobname+'.log'
@@ -364,7 +294,7 @@ def write_submit_file(blocks,submit_file,infrastructure):
     blocks is a list of dicts, one per independent chain of jobs (e.g. one
     per target), each with keys:
         steps     : list of step dicts (id, comment, syscall, dependency,
-                    optional slurm_config / pbs_config)
+                    optional slurm_config)
         kill_file : path of the kill script for this block
         label     : optional heading written into the submit script
 
@@ -380,10 +310,8 @@ def write_submit_file(blocks,submit_file,infrastructure):
     f.write('set -eo pipefail\n')
     f.write('export SINGULARITY_BINDPATH='+cfg.BINDPATH+'\n')
 
-    if infrastructure in ['idia','hippo']:
+    if infrastructure == 'idia':
         cancel = 'scancel'
-    elif infrastructure == 'chpc':
-        cancel = 'qdel'
     else:
         cancel = None
 
@@ -409,8 +337,7 @@ def write_submit_file(blocks,submit_file,infrastructure):
                             jobname = step['id'],
                             infrastructure = infrastructure,
                             dependency = dependency,
-                            slurm_config = step.get('slurm_config',cfg.SLURM_DEFAULTS),
-                            pbs_config = step.get('pbs_config',cfg.PBS_DEFAULTS))
+                            slurm_config = step.get('slurm_config',cfg.SLURM_DEFAULTS))
 
             f.write('\n# '+step['comment']+'\n')
             f.write(run_command)
@@ -429,7 +356,7 @@ def mem_string_to_gb(mem):
     headroom. A value with no unit is taken to be MB, as for SLURM.
     """
 
-    headroom = 0.98 # fraction of memory specified in IDIA/CHPC config to convert to absmem (hippo a special case)
+    headroom = 0.98 # fraction of the SLURM memory request to give wsclean
     match = re.match(r'^\s*([0-9]*\.?[0-9]+)\s*([KMGT]?)I?B?\s*$',str(mem).upper())
     if not match:
         raise ValueError('Cannot parse memory specification: '+str(mem))
@@ -440,20 +367,13 @@ def mem_string_to_gb(mem):
 
 
 def absmem_helper(step,infrastructure,absmem):
-    if infrastructure == 'chpc':
-        config_mem = step['pbs_config']['MEM']
-    elif infrastructure == 'idia':
-        config_mem = step['slurm_config']['MEM']
-    elif infrastructure == 'hippo':
-        slurm_cpus = step['slurm_config']['CPUS']
-        if int(slurm_cpus) > 20:
-            slurm_cpus='20'
-        if int(slurm_cpus) < 20:
-            config_mem = '60gb'
-        else:
-            config_mem = '64gb'
-    if infrastructure != 'node':
-        absmem = mem_string_to_gb(config_mem)
+
+    """ wsclean -abs-mem from the step's SLURM memory request; on a node
+    the absmem value passed in is used.
+    """
+
+    if infrastructure == 'idia':
+        absmem = mem_string_to_gb(step['slurm_config']['MEM'])
     return absmem
 
 
@@ -502,13 +422,8 @@ def job_cpus(step,infrastructure):
     telling how many threads to use. 0 (= all available) on a node.
     """
 
-    if infrastructure in ['idia','hippo']:
-        cpus = int(step.get('slurm_config',cfg.SLURM_DEFAULTS)['CPUS'])
-        if infrastructure == 'hippo':
-            cpus = min(cpus,20) # matches the hippo override in job_handler
-        return cpus
-    elif infrastructure == 'chpc':
-        return int(step.get('pbs_config',cfg.PBS_DEFAULTS)['PPN'])
+    if infrastructure == 'idia':
+        return int(step.get('slurm_config',cfg.SLURM_DEFAULTS)['CPUS'])
     return 0
 
 

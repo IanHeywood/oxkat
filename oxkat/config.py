@@ -56,7 +56,6 @@ BINDPATH = '$PWD,'+CWD+','+BIND
 
 # IDIA_CONTAINER_PATH = ['/idia/software/containers/',HOME+'/containers/']
 IDIA_CONTAINER_PATH = ['/software/astro/containers/oxkat/', HOME+'/containers/']
-CHPC_CONTAINER_PATH = [HOME+'/containers/']
 NODE_CONTAINER_PATH = [HOME+'/containers/']
 
 
@@ -127,49 +126,6 @@ SLURM_HIGHMEM = {
     'NODES': '1',
     'CPUS': '32',
     'MEM': '480GB'
-}
-
-# ------------------------------------------------------------------------
-#
-# PBS resource settings
-#
-
-CHPC_ALLOCATION = 'ASTR1301'
-
-PBS_DEFAULTS = {
-	'PROGRAM': CHPC_ALLOCATION,
-	'WALLTIME': '12:00:00',
-	'QUEUE': 'serial',
-	'NODES': '1',
-	'PPN': '8',
-	'MEM': '64gb'
-}
-
-PBS_TRICOLOUR = {
-	'PROGRAM': CHPC_ALLOCATION,
-	'WALLTIME': '06:00:00',
-	'QUEUE': 'serial',
-	'NODES': '1',
-	'PPN': '24',
-	'MEM': '120gb'
-}
-
-PBS_WSCLEAN = {
-	'PROGRAM': CHPC_ALLOCATION,
-	'WALLTIME': '12:00:00',
-	'QUEUE': 'serial',
-	'NODES': '1',
-	'PPN': '24',
-	'MEM': '120gb'
-}
-
-PBS_EXTRALONG = {
-    'PROGRAM': CHPC_ALLOCATION,
-    'WALLTIME': '48:00:00',
-    'QUEUE': 'serial',
-    'NODES': '1',
-    'PPN': '24',
-    'MEM': '120gb'
 }
 
 # ------------------------------------------------------------------------

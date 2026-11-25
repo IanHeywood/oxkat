@@ -171,7 +171,6 @@ def main():
         step['dependency'] = 'CL1GC'+code
         step['id'] = step_id
         step['slurm_config'] = cfg.SLURM_TRICOLOUR
-        step['pbs_config'] = cfg.PBS_TRICOLOUR
         step['syscall'] = ('SUBMSS=$('+find_call+') || exit 1; '
                            'for SUBMS in ${SUBMSS}; do '+tric_call+' || exit 1; done')
         steps.append(step)

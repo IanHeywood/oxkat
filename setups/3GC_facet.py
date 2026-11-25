@@ -44,10 +44,7 @@ def main():
 
     INFRASTRUCTURE, CONTAINER_PATH = gen.set_infrastructure(sys.argv)
 
-    if INFRASTRUCTURE == 'chpc':
-        myNCPU = 8 # Kind of meaningless as this stuff probably won't ever run on CHPC
-    else:
-        myNCPU = 40 # Assumed NCPU for standalone nodes
+    myNCPU = 40 # Assumed NCPU for standalone nodes
     
     if CONTAINER_PATH is not None:
         CONTAINER_RUNNER='singularity exec '
@@ -158,7 +155,6 @@ def main():
             step['dependency'] = None
             step['id'] = 'DDCMA'+code
             step['slurm_config'] = cfg.SLURM_HIGHMEM
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             syscall = CONTAINER_RUNNER+DDFACET_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_ddfacet(mspattern=myms,
                         imgname=ddf_img_prefix,
@@ -187,7 +183,6 @@ def main():
             step['id'] = 'KILMS'+code
             step['slurm_config'] = cfg.SLURM_HIGHMEM
             step['slurm_exclude'] = 'highmem-003' 
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             syscall = CONTAINER_RUNNER+KILLMS_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_killms(myms=myms,
                         baseimg=ddf_img_prefix,
@@ -215,7 +210,6 @@ def main():
             step['dependency'] = 2
             step['id'] = 'DDKMA'+code
             step['slurm_config'] = cfg.SLURM_HIGHMEM
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             syscall = CONTAINER_RUNNER+DDFACET_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_ddfacet(mspattern=myms,
                         imgname=kms_img_prefix,

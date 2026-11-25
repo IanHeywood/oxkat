@@ -156,7 +156,6 @@ def main():
             step['dependency'] = None
             step['id'] = 'WSDMA'+code
             step['slurm_config'] = cfg.SLURM_EXTRALONG
-            step['pbs_config'] = cfg.PBS_EXTRALONG
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
             syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_wsclean(mslist = [myms],
@@ -204,7 +203,6 @@ def main():
             step['dependency'] = 2
             step['id'] = 'WS1PR'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
             syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_predict(msname = myms, imgbase = dir1_img_prefix, chanout = cfg.CAL_3GC_PEEL_NCHAN, absmem = absmem)
@@ -245,7 +243,6 @@ def main():
             step['dependency'] = 5
             step['id'] = 'WS2PR'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
             syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_predict(msname = myms, imgbase = prepeel_img_prefix, chanout = cfg.CAL_3GC_PEEL_NCHAN, absmem = absmem)
@@ -273,7 +270,6 @@ def main():
             step['dependency'] = 7
             step['id'] = 'CL3GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             dir1 = cfg.CAL_3GC_PEEL_DIR1COLNAME
             syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_quartical(config = cfg.CAL_3GC_PEEL_CONFIG,

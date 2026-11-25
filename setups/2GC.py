@@ -145,7 +145,6 @@ def main():
                 step['dependency'] = None
                 step['id'] = 'WSDBL'+code
                 step['slurm_config'] = cfg.SLURM_WSCLEAN
-                step['pbs_config'] = cfg.PBS_WSCLEAN
                 absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
                 syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
                 syscall += gen.generate_syscall_wsclean(mslist = [myms],
@@ -188,7 +187,6 @@ def main():
             step['dependency'] = 'MASK0'+code if make_mask0 else None
             step['id'] = 'WSDMA'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
             syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_wsclean(mslist = [myms],
@@ -216,7 +214,6 @@ def main():
             step['dependency'] = 'WSDMA'+code
             step['id'] = 'CL2GC'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_quartical(config = cfg.CAL_2GC_DELAYCAL_CONFIG,
                     myms = myms,
@@ -242,7 +239,6 @@ def main():
             step['dependency'] = 'CL2GC'+code
             step['id'] = 'WSCMA'+code
             step['slurm_config'] = cfg.SLURM_WSCLEAN
-            step['pbs_config'] = cfg.PBS_WSCLEAN
             absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
             syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_wsclean(mslist=[myms],

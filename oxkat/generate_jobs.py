@@ -208,9 +208,12 @@ def job_handler(syscall,
         slurm_runfile = cfg.SCRIPTS+'/slurm_'+jobname+'.sh'
         slurm_logfile = cfg.LOGS+'/slurm_'+jobname+'.log'
 
+        # afterok: start only once every listed job has completed successfully.
+        # --kill-on-invalid-dep: if one of them fails, cancel this job (and so
+        # everything downstream of it) rather than leaving it pending forever.
         run_command = jobname+"=`sbatch "
         if dependency:
-            run_command += '-d afterok:'+dependency_string(dependency)+' '
+            run_command += '-d afterok:'+dependency_string(dependency)+' --kill-on-invalid-dep=yes '
         run_command += slurm_runfile+" | awk '{print $4}'`"
 
         if cfg.SLURM_NODELIST != '':
@@ -249,9 +252,11 @@ def job_handler(syscall,
             slurm_account,
             slurm_reservation,
             'SECONDS=0\n',
-            syscall+'\n',
-            'echo "****ELAPSED "$SECONDS" '+jobname+'"\n'])
-#            'sleep 10\n'])
+            '( '+syscall+' )\n',
+            'STATUS=$?\n',
+            'echo "****ELAPSED "$SECONDS" '+jobname+'"\n',
+            '# Exit with the status of the command so SLURM records failures\n',
+            'exit $STATUS\n'])
         f.close()
 
         make_executable(slurm_runfile)

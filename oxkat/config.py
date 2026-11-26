@@ -82,12 +82,20 @@ WSCLEAN_PATTERN = 'oxkat-0.41'
 #
 # Slurm resource settings
 #
+# The partition names (Main, HighMem) are those of the ilifu/IDIA cluster.
+#
+# The CPU, memory and time requests are starting points. After a run, compare
+# them with what each job actually used, e.g.
+#   sacct -j <jobid> --format=JobName,Elapsed,MaxRSS,TotalCPU,ReqMem,AllocCPUS
+# (or seff <jobid> where available) and trim them: smaller, shorter jobs
+# generally start sooner on a busy cluster.
+#
 
 SLURM_ACCOUNT = '' # e.g. b09-mightee-ag, b24-thunderkat-ag
 SLURM_RESERVATION = '' # e.g. lsp-mightee
 
 SLURM_NODELIST = '' # Specify node(s) to use
-SLURM_EXCLUDE = 'highmem-003' # Specify node(s) to exclude
+SLURM_EXCLUDE = '' # Specify node(s) to exclude, e.g. highmem-003
 SLURM_ARRAY_MAX_CONCURRENT = 0 # Max simultaneous tasks for per-scan (array) jobs, 0 = no limit
 
 # Thread count passed to the tools. Every job script sets OXKAT_THREADS when it
@@ -106,13 +114,15 @@ SLURM_DEFAULTS = {
 	'MEM': '64GB',
 }
 
-SLURM_TRICOLOUR = {
-    'TIME': '06:00:00',
+# Per-scan (array) tasks, e.g. Tricolour on one sub-MS. Each task handles one
+# scan, so needs far less than a whole-observation job.
+SLURM_PERSCAN = {
+    'TIME': '03:00:00',
     'PARTITION': 'Main',
     'NTASKS': '1',
     'NODES': '1',
-    'CPUS': '32',
-    'MEM': '230GB'
+    'CPUS': '16',
+    'MEM': '96GB'
 }
 
 SLURM_WSCLEAN = {

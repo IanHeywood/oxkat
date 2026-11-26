@@ -161,7 +161,7 @@ def main():
         step['comment'] = 'Run Tricolour on target scans '+','.join(target_scans)+' (one array task per scan)'
         step['dependency'] = 'CL1GC'+code
         step['id'] = 'TRICO'+code
-        step['slurm_config'] = cfg.SLURM_TRICOLOUR
+        step['slurm_config'] = cfg.SLURM_PERSCAN
         step['tasks'] = gen.per_scan_tasks(working_ms,target_scans,runner,tric_call)
         steps.append(step)
 

@@ -10,7 +10,7 @@ $ python setups/1GC.py idia
 $ ./submit_1GC_jobs.sh
 ```
 
-where `idia` can be replaced with `node` when you want to execute the jobs on your own machine or a standalone node. If you prefer to run software that has been installed directly, 	or inside a `Python` virtual environment, then `Singularity` can be disabled entirely via the `USE_SINGULARITY` switch in the [`config.py`](oxkat/config.py) file.
+where `idia` can be replaced with `node` when you want to execute the jobs on your own machine or a standalone node. In `node` mode the jobs run one after another in your terminal and stop at the first failure, so on a remote machine start the submit script inside `tmux` or `screen` (or with `nohup`) so that a dropped connection doesn't end the run. The tools use all of the machine's CPUs unless you set `OXKAT_THREADS` beforehand. If you prefer to run software that has been installed directly, 	or inside a `Python` virtual environment, then `Singularity` can be disabled entirely via the `USE_SINGULARITY` switch in the [`config.py`](oxkat/config.py) file.
 
 Processing jobs are partitioned in stages, the full ordering being GET_INFO, 1GC, 2GC, 3GC_peel, 3GC_facet. After each stage it is prudent to pause and examine the state of the processing before continuing. If you are gung-ho and don't pay the electricity bill then you can just execute them in order and collect your map at the end, although the 3GC peeling and facet-based calibration require the user to provide some region files to guide the direction-dependent calibration.
 

@@ -296,10 +296,12 @@ def job_handler(syscall,
         # afterok: start only once every listed job has completed successfully.
         # --kill-on-invalid-dep: if one of them fails, cancel this job (and so
         # everything downstream of it) rather than leaving it pending forever.
-        run_command = jobname+"=`sbatch "
+        # --parsable prints just the job ID (or ID;cluster on multi-cluster
+        # setups), rather than a sentence to pick the ID out of.
+        run_command = jobname+"=$(sbatch --parsable "
         if dependency:
             run_command += '-d afterok:'+dependency_string(dependency)+' --kill-on-invalid-dep=yes '
-        run_command += slurm_runfile+" | awk '{print $4}'`"
+        run_command += slurm_runfile+" | cut -d';' -f1)"
 
         if cfg.SLURM_NODELIST != '':
             slurm_nodelist = '#SBATCH --nodelist='+cfg.SLURM_NODELIST+'\n'

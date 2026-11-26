@@ -48,11 +48,18 @@ VISPLOTS = CWD+'/VISPLOTS'
 # Set to False to disable singularity entirely
 USE_SINGULARITY = True
 
-# If your data are symlinked and located in a path that singularity
-# cannot see by default then set BIND to that path.
-# If you wish to bind multiple paths then use a comma-separated list.
+# The working folder is always bound into the containers. If your data are
+# symlinked and located in a path that singularity cannot see by default then
+# set BIND to that path. If you wish to bind multiple paths then use a
+# comma-separated list.
 BIND = ''
-BINDPATH = '$PWD,'+CWD+','+BIND
+
+# Run containers with --cleanenv, so that environment variables from your
+# login session (PYTHONPATH, conda settings, etc.) don't leak into them. Only
+# the thread limits, TMPDIR and PYTHONNOUSERSITE=1 (which stops Python picking
+# up packages pip-installed in ~/.local) are passed in. Needs singularity 3.6+
+# or apptainer. Set to False to pass your whole environment through as before.
+CONTAINER_CLEANENV = True
 
 # IDIA_CONTAINER_PATH = ['/idia/software/containers/',HOME+'/containers/']
 IDIA_CONTAINER_PATH = ['/software/astro/containers/oxkat/', HOME+'/containers/']

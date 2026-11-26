@@ -32,10 +32,7 @@ def main():
 
 
     INFRASTRUCTURE, CONTAINER_PATH = gen.set_infrastructure(sys.argv)
-    if CONTAINER_PATH is not None:
-        CONTAINER_RUNNER='singularity exec '
-    else:
-        CONTAINER_RUNNER=''
+    CONTAINER_RUNNER = gen.container_runner(CONTAINER_PATH)
 
 
     ASTROPY_CONTAINER = gen.get_container(CONTAINER_PATH,cfg.ASTROPY_PATTERN,USE_SINGULARITY)

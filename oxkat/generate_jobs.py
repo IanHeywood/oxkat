@@ -186,13 +186,54 @@ def dependency_string(dependency):
 THREAD_VARIABLES = ['OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','NUMBA_NUM_THREADS']
 
 
+def bind_paths():
+
+    """ Comma-separated list of paths to bind into the containers: the
+    working folder plus anything in cfg.BIND, without duplicates.
+    """
+
+    paths = []
+    for path in [cfg.CWD]+cfg.BIND.split(','):
+        path = path.strip()
+        if path != '' and path not in paths:
+            paths.append(path)
+    return ','.join(paths)
+
+
+def container_runner(container_path):
+
+    """ Prefix for running a command in a container, e.g.
+    container_runner(CONTAINER_PATH)+CASA_CONTAINER+' casa ...'.
+    Returns '' if no container search path is set.
+
+    Binds are given explicitly rather than through an exported
+    SINGULARITY_BINDPATH. With cfg.CONTAINER_CLEANENV the host environment
+    is not passed through; only the thread limits, TMPDIR and
+    PYTHONNOUSERSITE=1 are set inside the container (expanded when the job
+    runs).
+    """
+
+    if container_path is None:
+        return ''
+    runner = 'singularity exec '
+    if cfg.CONTAINER_CLEANENV:
+        runner += '--cleanenv '
+        env = ['PYTHONNOUSERSITE=1','TMPDIR=${TMPDIR:-/tmp}','OXKAT_THREADS=${OXKAT_THREADS}']
+        env += [var+'=${OXKAT_THREADS}' for var in THREAD_VARIABLES]
+        runner += '--env '+','.join(env)+' '
+    runner += '--bind '+bind_paths()+' '
+    return runner
+
+
 def thread_env_lines(source):
 
-    """ Shell lines that set OXKAT_THREADS from source (a shell expression)
-    and cap the OpenMP / BLAS / numba thread pools to the same value.
+    """ Shell lines that set OXKAT_THREADS from source (a shell expression),
+    cap the OpenMP / BLAS / numba thread pools to the same value, and stop
+    Python using packages from ~/.local.
     """
 
     lines = 'export OXKAT_THREADS='+source+'\n'
+    lines += 'export PYTHONNOUSERSITE=1\n'
     for var in THREAD_VARIABLES:
         lines += 'export '+var+'=${OXKAT_THREADS}\n'
     return lines
@@ -208,8 +249,7 @@ def job_handler(syscall,
                 slurm_account = cfg.SLURM_ACCOUNT,
                 slurm_reservation = cfg.SLURM_RESERVATION,
                 slurm_nodelist = cfg.SLURM_NODELIST,
-                slurm_exclude = cfg.SLURM_EXCLUDE,
-                bind = cfg.BIND):
+                slurm_exclude = cfg.SLURM_EXCLUDE):
 
     """ Write the job script for one step and return the line that submits
     (idia) or runs (node) it.
@@ -369,7 +409,7 @@ def write_submit_file(blocks,submit_file,infrastructure):
     f = open(submit_file,'w')
     f.write('#!/usr/bin/env bash\n')
     f.write('set -eo pipefail\n')
-    f.write('export SINGULARITY_BINDPATH='+cfg.BINDPATH+'\n')
+    f.write('export PYTHONNOUSERSITE=1\n')
     if infrastructure == 'node':
         # Use all CPUs unless OXKAT_THREADS is already set in the environment
         f.write(thread_env_lines('${OXKAT_THREADS:-$(nproc)}'))

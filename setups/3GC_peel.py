@@ -267,7 +267,6 @@ def main():
                     myms = myms,
                     gain_dir = peel_gaindir,
                     log_dir = peel_logdir,
-                    threads = gen.job_cpus(step,INFRASTRUCTURE),
                     overrides = {'input_model.recipe':'MODEL_DATA~'+dir1+':'+dir1})
             step['syscall'] = syscall
             steps.append(step)

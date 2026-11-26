@@ -44,7 +44,6 @@ def main():
 
     INFRASTRUCTURE, CONTAINER_PATH = gen.set_infrastructure(sys.argv)
 
-    myNCPU = 40 # Assumed NCPU for standalone nodes
     
     if CONTAINER_PATH is not None:
         CONTAINER_RUNNER='singularity exec '
@@ -157,7 +156,6 @@ def main():
             syscall = CONTAINER_RUNNER+DDFACET_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_ddfacet(mspattern=myms,
                         imgname=ddf_img_prefix,
-                        ncpu=myNCPU,
                         mask=mask,
                         sparsification='50,20,5,2')
             step['syscall'] = syscall
@@ -183,7 +181,6 @@ def main():
             syscall = CONTAINER_RUNNER+KILLMS_CONTAINER+' ' if USE_SINGULARITY else ''
             syscall += gen.generate_syscall_killms(myms=myms,
                         baseimg=ddf_img_prefix,
-                        ncpu=myNCPU,
                         outsols='killms-'+cfg.KMS_SOLVERTYPE,
                         nodesfile=CAL_3GC_FACET_REGION+'.npy')
             step['syscall'] = syscall
@@ -209,7 +206,6 @@ def main():
             syscall += gen.generate_syscall_ddfacet(mspattern=myms,
                         imgname=kms_img_prefix,
                         chunkhours=1,
-                        ncpu=myNCPU,
                         initdicomodel=ddf_img_prefix+'.DicoModel',
                         hogbom_maxmajoriter=0,
                         hogbom_maxminoriter=1000,

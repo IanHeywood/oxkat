@@ -183,6 +183,21 @@ def dependency_string(dependency):
     return ':'.join('${'+dep+'}' for dep in dependency)
 
 
+THREAD_VARIABLES = ['OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','NUMBA_NUM_THREADS']
+
+
+def thread_env_lines(source):
+
+    """ Shell lines that set OXKAT_THREADS from source (a shell expression)
+    and cap the OpenMP / BLAS / numba thread pools to the same value.
+    """
+
+    lines = 'export OXKAT_THREADS='+source+'\n'
+    for var in THREAD_VARIABLES:
+        lines += 'export '+var+'=${OXKAT_THREADS}\n'
+    return lines
+
+
 def job_handler(syscall,
                 jobname,
                 infrastructure,
@@ -282,6 +297,7 @@ def job_handler(syscall,
             slurm_exclude,
             slurm_account,
             slurm_reservation,
+            thread_env_lines('${SLURM_CPUS_PER_TASK:-1}'),
             'SECONDS=0\n',
             command,
             'STATUS=$?\n',
@@ -354,6 +370,9 @@ def write_submit_file(blocks,submit_file,infrastructure):
     f.write('#!/usr/bin/env bash\n')
     f.write('set -eo pipefail\n')
     f.write('export SINGULARITY_BINDPATH='+cfg.BINDPATH+'\n')
+    if infrastructure == 'node':
+        # Use all CPUs unless OXKAT_THREADS is already set in the environment
+        f.write(thread_env_lines('${OXKAT_THREADS:-$(nproc)}'))
 
     if infrastructure == 'idia':
         cancel = 'scancel'
@@ -442,7 +461,7 @@ def generate_syscall_quartical(config,
                           myms,
                           gain_dir,
                           log_dir,
-                          threads = 0,
+                          threads = cfg.THREADS,
                           overrides = {}):
 
     """ Return a goquartical call using a YAML config, with the MS, output
@@ -477,29 +496,20 @@ def per_scan_tasks(working_ms,scans,find_runner,command):
     return tasks
 
 
-def job_cpus(step,infrastructure):
-
-    """ Number of CPUs a step's job will be allocated, for tools that need
-    telling how many threads to use. 0 (= all available) on a node.
-    """
-
-    if infrastructure == 'idia':
-        return int(step.get('slurm_config',cfg.SLURM_DEFAULTS)['CPUS'])
-    return 0
-
-
 def generate_syscall_tricolour(myms = '',
                           config = '',
                           datacol = 'DATA',
                           subtractcol = '',
                           fields = 'all',
-                          strategy = 'polarisation'):
+                          strategy = 'polarisation',
+                          threads = cfg.THREADS):
 
     syscall = 'tricolour '
+    syscall += '--nworkers '+str(threads)+' '
     syscall += '--config '+config+' '
     syscall += '--data-column '+datacol+' '
     if subtractcol != '':
-        syscall += '--subtract-model-colum '+subtractcol+' '
+        syscall += '--subtract-model-column '+subtractcol+' '
     if fields != 'all':
         syscall += '--field-names '+fields+' '
     syscall += '--flagging-strategy '+strategy+' '
@@ -557,7 +567,8 @@ def generate_syscall_wsclean(mslist,
                           useidg = cfg.WSC_USEIDG,
                           idgmode = cfg.WSC_IDGMODE,
                           paralleldeconvolution = cfg.WSC_PARALLELDECONVOLUTION,
-                          parallelreordering = cfg.WSC_PARALLELREORDERING):
+                          parallelreordering = cfg.WSC_PARALLELREORDERING,
+                          threads = cfg.THREADS):
 
     # Generate system call to run wsclean
 
@@ -577,6 +588,7 @@ def generate_syscall_wsclean(mslist,
 
     # -----------
     syscall = 'wsclean '
+    syscall += '-j '+str(threads)+' '
     syscall += '-log-time '
     if absmem < 0:
         syscall += '-mem '+str(mem)+' '
@@ -693,11 +705,13 @@ def generate_syscall_predict(msname,
 #                            cellsize = cfg.WSC_CELLSIZE,
 #                            predictchannels = cfg.WSC_PREDICTCHANNELS,
                             mem = cfg.WSC_MEM,
-                            absmem = cfg.WSC_ABSMEM):
+                            absmem = cfg.WSC_ABSMEM,
+                            threads = cfg.THREADS):
 
     # Generate system call to run wsclean in predict mode
 
     syscall = 'wsclean '
+    syscall += '-j '+str(threads)+' '
     syscall += '-log-time '
     syscall += '-predict '
     syscall += '-field '+str(field)+' '

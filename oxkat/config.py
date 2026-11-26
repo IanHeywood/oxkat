@@ -83,6 +83,12 @@ SLURM_NODELIST = '' # Specify node(s) to use
 SLURM_EXCLUDE = 'highmem-003' # Specify node(s) to exclude
 SLURM_ARRAY_MAX_CONCURRENT = 0 # Max simultaneous tasks for per-scan (array) jobs, 0 = no limit
 
+# Thread count passed to the tools. Every job script sets OXKAT_THREADS when it
+# runs: to SLURM_CPUS_PER_TASK on idia, and to the number of CPUs (nproc) on a
+# node unless OXKAT_THREADS is already set. OpenMP / BLAS / numba threads are
+# capped to the same value, so no tool uses more cores than its job has.
+THREADS = '${OXKAT_THREADS}'
+
 
 SLURM_DEFAULTS = {
 	'TIME': '12:00:00',
@@ -426,7 +432,7 @@ DDF_ROBUST = 0.0
 # [Comp]
 DDF_SPARSIFICATION = '0' # [100,30,10] grids every 100th visibility on major cycle 1, every 30th on cycle 2, etc.
 # [Parallel]
-DDF_NCPU = 8
+DDF_NCPU = THREADS
 # [Cache]
 DDF_CACHERESET = 0
 DDF_CACHEDIR = '.'
@@ -511,7 +517,7 @@ KMS_UVMINMAX = '0.15,8500.0'
 KMS_FIELDID = 0
 KMS_DDID = 0
 # [Actions]
-KMS_NCPU = 16
+KMS_NCPU = THREADS
 KMS_DOBAR = 0
 KMS_DEBUGPDB = 0
 # [Solvers]

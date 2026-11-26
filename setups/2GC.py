@@ -218,8 +218,7 @@ def main():
             syscall += gen.generate_syscall_quartical(config = cfg.CAL_2GC_DELAYCAL_CONFIG,
                     myms = myms,
                     gain_dir = k_gaindir,
-                    log_dir = k_logdir,
-                    threads = gen.job_cpus(step,INFRASTRUCTURE))
+                    log_dir = k_logdir)
             step['syscall'] = syscall
             steps.append(step)
 

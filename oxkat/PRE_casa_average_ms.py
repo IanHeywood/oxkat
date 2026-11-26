@@ -6,7 +6,6 @@
 # jobs to use.
 
 
-import glob
 import numpy
 
 
@@ -76,17 +75,13 @@ mstransform(vis = master_ms,
 
 # Map each scan to the sub-MS that holds it
 
-subms_map = {}
-for subms in sorted(glob.glob(myms+'/SUBMSS/*.ms')):
+def scans_in(subms):
 	tb.open(subms)
-	for scan in numpy.unique(tb.getcol('SCAN_NUMBER')):
-		subms_map[str(scan)] = subms
+	scans = numpy.unique(tb.getcol('SCAN_NUMBER'))
 	tb.done()
+	return scans
 
-missing = [scan for scan in myscans if scan not in subms_map]
-if missing:
-	print('WARNING: scan(s) '+','.join(missing)+' were selected but are not in any sub-MS')
-
+subms_map = build_subms_map(myms,scans_in,expected=myscans)
 write_subms_map(myms,subms_map)
 print('Wrote sub-MS map to '+subms_map_file(myms))
 

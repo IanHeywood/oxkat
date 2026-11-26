@@ -58,7 +58,7 @@ This stage mostly involves using `CASA` to execute the provided processing scrip
 
 * [Autoflag the target data]() using `tricolour` on the `CORRECTED_DATA` column. This runs as a SLURM array job with one task per target scan sub-MS, and the next step waits until every task has succeeded. `SLURM_ARRAY_MAX_CONCURRENT` in [`config.py`](../oxkat/config.py) limits how many tasks run at once.
 
-* [Split the target data]() out into individual Measurement Sets, with the reference-calibrated data in the `DATA` column of the MS.
+* [Split the target data]() out into one multi-MS per target, with one sub-MS per scan, the reference-calibrated data in the `DATA` column, and `MODEL_DATA` and `CORRECTED_DATA` columns created. Tools treat each target MMS as a single MS, and later per-scan stages work on its sub-MSs directly. A scan map is written next to each one (`<target_ms>.subms_map.json`).
 
 * [Plot visibilities]() of the corrected calibrator data using `shadeMS`.
 

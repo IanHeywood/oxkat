@@ -102,6 +102,38 @@ def select_scans(scan_list, field_list, name_to_id, pre_fields='', pre_scans='')
     return selected
 
 
+def field_scans(project_info, field_id, pre_fields='', pre_scans=''):
+
+    """ Scan numbers (strings, in order) of one field after the PRE_FIELDS
+    and PRE_SCANS selections, e.g. the scans that a target's MMS holds.
+    """
+
+    selected = select_scans(project_info['master_scan_list'],
+                            project_info['master_field_list'],
+                            field_name_map(project_info),
+                            pre_fields, pre_scans)
+    return [scan for (scan, field) in selected if field == str(field_id)]
+
+
+def build_subms_map(mms_path, scans_in, expected=None):
+
+    """ Build the scan -> sub-MS map of an MMS. scans_in(path) must return
+    the scan numbers in one sub-MS (e.g. via CASA's tb tool). Prints a
+    warning for any expected scan that isn't found.
+    """
+
+    import glob
+    subms_map = {}
+    for subms in sorted(glob.glob(mms_path.rstrip('/')+'/SUBMSS/*.ms')):
+        for scan in scans_in(subms):
+            subms_map[str(scan)] = subms
+    if expected is not None:
+        missing = [str(scan) for scan in expected if str(scan) not in subms_map]
+        if missing:
+            print('WARNING: scan(s) '+','.join(missing)+' expected in '+mms_path+' but not in any sub-MS')
+    return subms_map
+
+
 def subms_map_file(working_ms):
 
     """ Path of the JSON file that maps scan numbers to sub-MS paths """

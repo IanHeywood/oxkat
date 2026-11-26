@@ -161,75 +161,77 @@ def spacer():
 # ---------------------------------------------------------------------------------------
 
 
-def main():
+def region_mask(img, header, circles):
+    """
+    Mask array (1 inside any of the circles, 0 elsewhere) for an image
+    """
+    w = wcs.WCS(header)
+    pixscale = header['CDELT2']
+    mask = img*0.0
+    for circle in circles:
+        ra = circle[0]
+        dec = circle[1]
+        coord = (ra,dec,0,0)
+        pixels = w.wcs_world2pix([coord],0)
+        radius = circle[2]
+        xpix = pixels[0][0]
+        ypix = pixels[0][1]
+        rpix = radius/abs(pixscale)
+        print('Masking       : sky '+fmt(ra)+' '+fmt(dec)+' '+fmt(radius))
+        print('              : pixel '+fmt(xpix)+' '+fmt(ypix)+' '+fmt(rpix))
+        mask = apply_circle(mask,xpix,ypix,rpix)
+    return mask
 
+
+def write_image(template_fits, out_fits, image):
+    print('Writing       : '+out_fits)
+    shutil.copyfile(template_fits,out_fits)
+    flush_fits(image,out_fits)
+
+
+def main():
     parser = OptionParser(usage = '%prog [options]')
-    parser.add_option('--region', dest = 'region_file', help = 'DS9 region file')
+    parser.add_option('--region', dest = 'region_files', help = 'DS9 region file, or a comma-separated list of them (one per direction)')
     parser.add_option('--prefix', dest = 'model_pattern', help = 'wsclean image prefix')
-    parser.add_option('--subtract', dest = 'subtract', help = 'Produce model image with components within region subtracted (default = False)', action = 'store_true', default = False)
+    parser.add_option('--subtract', dest = 'subtract', help = 'Also write model images with the components within all the regions removed (default = False)', action = 'store_true', default = False)
+    parser.add_option('--subtract-suffix', dest = 'subtract_suffix', default = '', help = 'Suffix for the --subtract images (default = <region>-subtracted for one region, peel-subtracted for several)')
     (options,args) = parser.parse_args()
-    region_file = options.region_file
+    region_files = [r.strip() for r in options.region_files.split(',') if r.strip() != '']
     model_pattern = options.model_pattern
     subtract = options.subtract
 
-    circles = process_region_file(region_file)
-    suffix = region_file.split('/')[-1].split('.')[0]
+    regions = []
+    for region_file in region_files:
+        circles = process_region_file(region_file)
+        suffix = region_file.split('/')[-1].split('.')[0]
+        regions.append((region_file,suffix,circles))
+        spacer()
+        print('DS9 region    : '+region_file)
+        print('Contains      : '+str(len(circles))+' circles')
+        print('Model suffix  : '+suffix)
+
+    if options.subtract_suffix != '':
+        subtract_suffix = options.subtract_suffix
+    elif len(regions) == 1:
+        subtract_suffix = regions[0][1]+'-subtracted'
+    else:
+        subtract_suffix = 'peel-subtracted'
 
     spacer()
-    print('DS9 region    : '+region_file)
-    print('Contains      : '+str(len(circles))+' circles')
-    print('Model suffix  : '+suffix)
-    spacer()
-
     model_list = sorted(glob.glob(model_pattern+'-0*model*fits'))
-
     for fits_file in model_list:
-
         print('Reading       : '+fits_file)
-
-        dir1_fits = fits_file.replace(model_pattern,model_pattern+'-'+suffix)
-
-        if subtract:
-            subtract_fits = fits_file.replace(model_pattern,model_pattern+'-'+suffix+'-subtracted')
-
         img = get_image(fits_file)
-        mask = img*0.0
-
-        hdulist = fits.open(fits_file)
-        w = wcs.WCS(hdulist[0].header)
-        ref_pix1 = hdulist[0].header['CRPIX1']
-        ref_pix2 = hdulist[0].header['CRPIX2']
-        pixscale = hdulist[0].header['CDELT2']
-
-        for circle in circles:
-            ra = circle[0]
-            dec = circle[1]
-            coord = (ra,dec,0,0)
-            pixels = w.wcs_world2pix([coord],0)
-            radius = circle[2]
-            xpix = pixels[0][0]
-            ypix = pixels[0][1]
-            rpix = radius/pixscale
-            print('Masking       : sky '+fmt(ra)+' '+fmt(dec)+' '+fmt(radius))
-            print('              : pixel '+fmt(xpix)+' '+fmt(ypix)+' '+fmt(rpix))
-            mask = apply_circle(mask,xpix,ypix,rpix)
-
-        dir1 = img*mask
-
-        print('Writing       : '+dir1_fits)
-        shutil.copyfile(fits_file,dir1_fits)
-        flush_fits(dir1,dir1_fits)
-
+        header = fits.open(fits_file)[0].header
+        all_regions = img*0.0
+        for (region_file,suffix,circles) in regions:
+            mask = region_mask(img,header,circles)
+            all_regions = numpy.maximum(all_regions,mask)
+            write_image(fits_file,fits_file.replace(model_pattern,model_pattern+'-'+suffix),img*mask)
         if subtract:
-            subt = img*(1.0-mask)
-            print('Writing       : '+subtract_fits)
-            shutil.copyfile(fits_file,subtract_fits)
-            flush_fits(subt,subtract_fits)
-
-
+            write_image(fits_file,fits_file.replace(model_pattern,model_pattern+'-'+subtract_suffix),img*(1.0-all_regions))
         spacer()
 
 
 if __name__ == '__main__':
-
     main()

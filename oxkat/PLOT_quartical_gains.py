@@ -3,9 +3,13 @@
 
 # Quick-look plots of QuartiCal gain solutions.
 #
-# Usage: python3 oxkat/PLOT_quartical_gains.py <gain_directory.qc> [term ...]
+# Usage: python3 oxkat/PLOT_quartical_gains.py <gain_dir.qc> [<gain_dir.qc> ...] [term ...]
 #
-# For each gain term (default: every term in the gain directory) and each
+# Several gain directories (e.g. one per scan from the per-scan peeling jobs)
+# are combined in time into one set of plots, named after the first directory
+# with any _scan<N> removed.
+#
+# For each gain term (default: every term in the gain directories) and each
 # direction, writes PNGs of gain amplitude and phase against time, one
 # panel per antenna, to the GAINPLOTS folder. The middle solution channel
 # is plotted for terms solved in frequency chunks. Parameterised terms
@@ -18,6 +22,7 @@
 import glob
 import os
 import os.path as o
+import re
 import sys
 sys.path.append(o.abspath(o.join(o.dirname(sys.modules[__name__].__file__), "..")))
 
@@ -92,11 +97,14 @@ def plot_per_antenna(times, values, flags, antennas, labels, ylabel, title, outf
     print('Wrote '+outfile)
 
 
-def plot_term(gain_dir, term, outdir):
+def plot_term(gain_dirs, term, outdir, name):
 
     from daskms.experimental.zarr import xds_from_zarr
 
-    datasets = xds_from_zarr(gain_dir.rstrip('/')+'::'+term)
+    datasets = []
+    for gain_dir in gain_dirs:
+        if o.isdir(o.join(gain_dir, term)):
+            datasets += xds_from_zarr(gain_dir.rstrip('/')+'::'+term)
     if len(datasets) == 0:
         print('No datasets for term '+term)
         return
@@ -105,7 +113,7 @@ def plot_term(gain_dir, term, outdir):
     antennas = list(ds0['antenna'].values) if 'antenna' in ds0.coords else list(range(ds0.sizes['antenna']))
     corrs = list(ds0['correlation'].values) if 'correlation' in ds0.coords else list(range(ds0.sizes['correlation']))
     ndir = ds0.sizes.get('direction', 1)
-    prefix = o.join(outdir, o.basename(gain_dir.rstrip('/')).replace('.qc','')+'_'+term)
+    prefix = o.join(outdir, name+'_'+term)
 
     # Gains: (time, freq, antenna, direction, correlation)
     times, gains = concat_time(datasets, 'gains', 'gain_time')
@@ -149,16 +157,20 @@ def plot_term(gain_dir, term, outdir):
 
 def main():
 
-    if len(sys.argv) < 2:
-        print('Usage: PLOT_quartical_gains.py <gain_directory.qc> [term ...]')
+    args = sys.argv[1:]
+    gain_dirs = [a for a in args if o.isdir(a)]
+    terms = [a for a in args if not o.isdir(a)]
+
+    if len(gain_dirs) == 0:
+        print('Usage: PLOT_quartical_gains.py <gain_dir.qc> [<gain_dir.qc> ...] [term ...]')
+        print('No gain directories found in: '+' '.join(args))
         sys.exit(1)
 
-    gain_dir = sys.argv[1]
-    if not o.isdir(gain_dir):
-        print('Gain directory '+gain_dir+' not found')
-        sys.exit(1)
+    name = re.sub(r'_scan[0-9]+', '', o.basename(gain_dirs[0].rstrip('/'))).replace('.qc','')
+    if len(terms) == 0:
+        for gain_dir in gain_dirs:
+            terms += [t for t in get_terms(gain_dir) if t not in terms]
 
-    terms = sys.argv[2:] if len(sys.argv) > 2 else get_terms(gain_dir)
     outdir = cfg.GAINPLOTS
     if not o.isdir(outdir):
         os.mkdir(outdir)
@@ -166,7 +178,7 @@ def main():
     failed = []
     for term in terms:
         try:
-            plot_term(gain_dir, term, outdir)
+            plot_term(gain_dirs, term, outdir, name)
         except Exception as err:
             print('Could not plot term '+term+': '+repr(err))
             failed.append(term)

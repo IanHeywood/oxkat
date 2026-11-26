@@ -527,14 +527,15 @@ def per_scan_tasks(working_ms,scans,find_runner,command):
 
     """ Build one array-task command per scan of an MMS. Each task looks up
     the sub-MS that holds its scan (oxkat/find_subms.py, run with
-    find_runner, e.g. a container prefix) and runs command with ${SUBMS}
-    replaced by that sub-MS. A task fails if its scan can't be found.
+    find_runner, e.g. a container prefix) and runs command, in which ${SUBMS}
+    is that sub-MS and {scan} is replaced by the scan number (e.g. for
+    per-scan output names). A task fails if its scan can't be found.
     """
 
     tasks = []
     for scan in scans:
         find_call = find_runner+'python3 '+cfg.OXKAT+'/find_subms.py '+working_ms+' '+str(scan)
-        tasks.append('SUBMS=$('+find_call+') || exit 1; '+command)
+        tasks.append('SUBMS=$('+find_call+') || exit 1; '+command.replace('{scan}',str(scan)))
     return tasks
 
 
@@ -748,12 +749,16 @@ def generate_syscall_predict(msname,
 #                            predictchannels = cfg.WSC_PREDICTCHANNELS,
                             mem = cfg.WSC_MEM,
                             absmem = cfg.WSC_ABSMEM,
-                            threads = cfg.THREADS):
+                            threads = cfg.THREADS,
+                            modelcolumn = ''):
 
-    # Generate system call to run wsclean in predict mode
+    # Generate system call to run wsclean in predict mode. modelcolumn
+    # (wsclean 3.6+) chooses the column to predict into, default MODEL_DATA.
 
     syscall = 'wsclean '
     syscall += '-j '+str(threads)+' '
+    if modelcolumn != '':
+        syscall += '-model-column '+modelcolumn+' '
     syscall += '-log-time '
     syscall += '-predict '
     syscall += '-field '+str(field)+' '

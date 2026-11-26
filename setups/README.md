@@ -100,9 +100,9 @@ The default `oxkat` settings have automatically produced decent full-band contin
 
 ## 3GC
 
-3GC scripts perform direction-dependent self-calibration. `oxkat` has two standard recipes in the form of the `3GC_peel.py` and `3GC_facet.py` script. The first script uses `wsclean` to model and `QuartiCal` to peel a single, strong problem source from the visibilities and leave a residual set of visibilities to be subsequently imaged. The second script uses `killMS` to derive directional gain corrections that are then applied by `DDFacet` during imaging. This is far more likely to be required than the peeling stage, however if both are required then peeling must be done first.
+3GC scripts perform direction-dependent self-calibration. `oxkat` has two standard recipes in the form of the `3GC_peel.py` and `3GC_facet.py` script. The first script uses `wsclean` to model and `QuartiCal` to peel one or more strong problem sources (in practice one, occasionally two) from the visibilities and leave a residual set of visibilities to be subsequently imaged. The second script uses `killMS` to derive directional gain corrections that are then applied by `DDFacet` during imaging. This is far more likely to be required than the peeling stage, however if both are required then peeling must be done first.
 
-At present, user input is required for both of the 3GC recipes, in the form of DS9 region files (circles only, at present). For peeling, the region file must define the outline of a single problem source. The peeling region can be passed to the setup script via the `CAL_3GC_PEEL_REGION` parameter in [`config.py`](oxkat/config.py). The source defined by this region will then be peeled from all of the target sources in the MS, an example use-case being a close-packed mosaic that are all blighted by the same problem source. Alternatively a region file of the format `*<fieldname>*peel*.reg` can be placed in the working folder, and this will be picked up automatically. Fields that do not have a corresponding region file will not be peeled.
+At present, user input is required for both of the 3GC recipes, in the form of DS9 region files (circles only, at present). For peeling, each region file defines the outline of one problem source, and each file becomes one peeling direction. The peeling region(s) can be passed to the setup script via the `CAL_3GC_PEEL_REGION` parameter in [`config.py`](oxkat/config.py) (comma-separated for more than one). The sources defined by these regions will then be peeled from all of the target sources in the MS, an example use-case being a close-packed mosaic that are all blighted by the same problem source. Alternatively region files of the format `*<fieldname>*peel*.reg` can be placed in the working folder, and these will be picked up automatically (sorted by name, one direction per file). Fields that do not have a corresponding region file will not be peeled.
 
 For `3GC_facet.py` a region file that defines the centres of the tessels that receive a directional gain correction must be provided in the same folder of the MS. The region file rules are the same as for the peeling stage. If the `CAL_3GC_FACET_REGION` parameter in [`config.py`](oxkat/config.py) is not set, then the setup script will automatically look for a region file of the format `*<fieldname>*facet*.reg` suffix in the working folder. The 3GC facet calibration step now seems to work (albeit quite slowly) on the IDIA / ilifu cluster, but requires the HighMem nodes, of which there are only two.
 
@@ -112,13 +112,17 @@ If your original MS has multiple fields then move the target Measurement Sets th
 
 * [Generate a model]() of the field with higher angular and frequency resolution using `wsclean`.
 
-* [Partition the model]() into a second FITS cube containing only the problem source.
+* [Partition the model]() into one FITS cube per problem source, plus a main-sky cube with all of the peel regions blanked.
 
-* [Predict model visibilites]() for the problem source, and store these in a custom MS column (default name: `DIR1_DATA`).
+* [Add a model column]() per problem source (`DIR1_DATA`, `DIR2_DATA`, ...) at the top level of the target MMS, checking that every sub-MS has received it. Each column is the same size as `DATA`.
 
-* [Predict model visibilites]() for the full sky model and store these in `MODEL_DATA`.
+* Per scan, as a SLURM array over the sub-MSs: [copy `CORRECTED_DATA` to `DATA`](), [predict the main sky]() into `MODEL_DATA` and [each problem source]() into its own column, using `wsclean -model-column` (wsclean 3.6 or later).
 
-* [Peel the problem source]() using `QuartiCal`, solving for direction-independent gains on the full model and a direction-dependent gain on the problem source, and storing the corrected visibilities with the `DIR1_DATA` direction subtracted in `CORRECTED_DATA`. Solutions are stored in `GAINTABLES/peeling_<field>_<timestamp>.qc` and plotted to `GAINPLOTS`. The solver settings are in [`data/quartical/3GC_peel.yaml`](../data/quartical/3GC_peel.yaml).
+* Per scan: [peel the problem source(s)]() using `QuartiCal`, solving for direction-independent gains on the main sky and a direction-dependent gain per problem source, and storing the corrected visibilities with the problem sources subtracted in `CORRECTED_DATA`. Solutions are stored in `GAINTABLES/peeling_<field>_<timestamp>_scan<N>.qc`, and all scans are plotted together to `GAINPLOTS`. The solver settings are in [`data/quartical/3GC_peel.yaml`](../data/quartical/3GC_peel.yaml).
+
+* [Remove the `DIR<n>_DATA` columns]() to free the disk space (set `CAL_3GC_PEEL_REMOVE_DIRCOLS = False` to keep them).
+
+Each per-scan stage completes for every scan before the next one starts.
 
 The `CORRECTED_DATA` column must then be imaged, or the resulting MS can be passed to `3GC_facet.py` for further direction-dependent corrections.
 

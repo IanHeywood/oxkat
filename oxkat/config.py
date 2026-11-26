@@ -303,9 +303,11 @@ CAL_2GC_DELAYCAL_CONFIG = DATA+'/quartical/2GC_delaycal.yaml'
 
 CAL_3GC_PEEL_NCHAN = 32
 CAL_3GC_PEEL_BRIGGS = -0.6
-CAL_3GC_PEEL_DIR1COLNAME = 'DIR1_DATA'
-CAL_3GC_PEEL_REGION = ''  # Specify DS9 peeling region 
+CAL_3GC_PEEL_REGION = ''  # DS9 region file per source to peel, comma-separated for more than one
                           # Leave blank to search for <fieldname>*peel*.reg in the current path
+                          # (sorted, one direction per file). Each source goes in its own
+                          # DIR<n>_DATA column, the same size as DATA, so more than two is unusual.
+CAL_3GC_PEEL_REMOVE_DIRCOLS = True # Remove the DIR<n>_DATA columns once peeling has finished
 CAL_3GC_PEEL_CONFIG = DATA+'/quartical/3GC_peel.yaml'
 CAL_3GC_FACET_REGION = '' # Specify DS9 region to define tessel centres
                           # Leave blank to search for <fieldname>*facet*.reg in the current path

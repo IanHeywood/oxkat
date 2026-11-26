@@ -11,6 +11,7 @@ sys.path.append(o.abspath(o.join(o.dirname(sys.modules[__name__].__file__), ".."
 
 from oxkat import generate_jobs as gen
 from oxkat import config as cfg
+from oxkat import mms_helpers as mms
 
 
 def main():
@@ -79,207 +80,203 @@ def main():
 
         targetname = target_names[tt]
         myms = target_ms[tt]
-        CAL_3GC_PEEL_REGION = cfg.CAL_3GC_PEEL_REGION
-        skip = False
 
         if not o.isdir(myms):
             gen.print_spacer()
             print(gen.col('Target')+targetname)
             print(gen.col('MS')+'not found, skipping')
-            skip = True
+            continue
 
-        if CAL_3GC_PEEL_REGION == '':
-            region = glob.glob('*'+targetname+'*peel*.reg')
-            if len(region) == 0:
-                CAL_3GC_PEEL_REGION = ''
-            else:
-                CAL_3GC_PEEL_REGION = region[0]
+        # One region file per direction to peel, from the config or found
+        # in this folder
+        if cfg.CAL_3GC_PEEL_REGION != '':
+            regions = [r.strip() for r in cfg.CAL_3GC_PEEL_REGION.split(',') if r.strip() != '']
+        else:
+            regions = sorted(glob.glob('*'+targetname+'*peel*.reg'))
+        missing = [r for r in regions if not o.isfile(r)]
 
-        if not o.isfile(CAL_3GC_PEEL_REGION):
+        if len(regions) == 0 or missing:
             gen.print_spacer()
             print(gen.col('Target')+targetname)
             print(gen.col('Measurement Set')+myms)
-            print(gen.col()+'Please provide a DS9 region file definining the source you wish to peel.')
-            print(gen.col()+'This can be specified in the config or by placing a file of the form:')
+            if missing:
+                print(gen.col()+'Region file(s) not found: '+', '.join(missing))
+            print(gen.col()+'Please provide a DS9 region file for each source you wish to peel.')
+            print(gen.col()+'These can be specified in the config or by placing files of the form:')
             print(gen.col()+'       *'+targetname+'*peel*.reg')
-            print(gen.col()+'in this folder. Skipping.')
-            skip = True
+            print(gen.col()+'in this folder (one per source). Skipping.')
+            continue
 
-        if not skip:
-
-            steps = []        
-            filename_targetname = gen.scrub_target_name(targetname)
-
-
-            code = gen.get_target_code(targetname)
-            if code in codes:
-                code += '_'+str(ii)
-                ii += 1
-            codes.append(code)
-        
-
-            # Look for the FITS mask for this target
-            mask1 = sorted(glob.glob(IMAGES+'/*'+filename_targetname+'*.mask1.fits'))
-            if len(mask1) > 0:
-                mask = mask1[0]
-            else:
-                mask = 'auto'
-
-
-            # Output locations for QuartiCal
-            peel_gaindir = GAINTABLES+'/peeling_'+filename_targetname+'_'+stamp+'.qc'
-            peel_logdir = cfg.LOGS+'/peeling_'+filename_targetname+'_'+stamp+'.qc'
-
-
+        # Per-scan stages need the target MMS and its scan map from 1GC
+        map_file = mms.subms_map_file(myms)
+        if not o.isfile(map_file):
             gen.print_spacer()
             print(gen.col('Target')+targetname)
-            print(gen.col('Measurement Set')+myms)
-            print(gen.col('Code')+code)
-            print(gen.col('Mask')+mask)
-            print(gen.col('Peeling region')+CAL_3GC_PEEL_REGION)
+            print(gen.col()+'No scan map ('+map_file+') found, this target')
+            print(gen.col()+'is not a per-scan MMS. Please re-run 1GC. Skipping.')
+            continue
+
+        scans = mms.field_scans(project_info,target_ids[tt],cfg.PRE_FIELDS,cfg.PRE_SCANS)
+        if len(scans) == 0:
+            gen.print_spacer()
+            print(gen.col('Target')+targetname)
+            print(gen.col()+'No scans selected, skipping')
+            continue
+
+        steps = []
+        filename_targetname = gen.scrub_target_name(targetname)
+
+        code = gen.get_target_code(targetname)
+        if code in codes:
+            code += '_'+str(ii)
+            ii += 1
+        codes.append(code)
+
+        # Look for the FITS mask for this target
+        mask1 = sorted(glob.glob(IMAGES+'/*'+filename_targetname+'*.mask1.fits'))
+        if len(mask1) > 0:
+            mask = mask1[0]
+        else:
+            mask = 'auto'
+
+        ndir = len(regions)
+        dir_cols = ['DIR'+str(k+1)+'_DATA' for k in range(0,ndir)]
+
+        # Image prefixes: the full model, one per peeled source, and the main
+        # sky with all the peel regions blanked
+        prepeel_img_prefix = IMAGES+'/img_'+myms+'_prepeel'
+        dir_img_prefixes = [prepeel_img_prefix+'-'+r.split('/')[-1].split('.')[0] for r in regions]
+        mainsky_img_prefix = prepeel_img_prefix+'-mainsky'
+
+        # Per-scan QuartiCal output locations ({scan} is filled in per task)
+        peel_name = 'peeling_'+filename_targetname+'_'+stamp
+        peel_gaindir = GAINTABLES+'/'+peel_name+'_scan{scan}.qc'
+        peel_logdir = cfg.LOGS+'/'+peel_name+'_scan{scan}.qc'
+
+        gen.print_spacer()
+        print(gen.col('Target')+targetname)
+        print(gen.col('Measurement Set')+myms)
+        print(gen.col('Code')+code)
+        print(gen.col('Mask')+mask)
+        print(gen.col('Peeling regions')+', '.join(regions))
+        print(gen.col('Model columns')+', '.join(dir_cols))
+        print(gen.col('Scans')+str(len(scans)))
+        if ndir > 2:
+            print(gen.col('Warning')+str(ndir)+' directions: each needs a model column the size of DATA')
+
+        # Target-specific kill file
+        kill_file = SCRIPTS+'/kill_3GC_peel_jobs_'+filename_targetname+'.sh'
+
+        wsclean_runner = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
+        astropy_runner = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
+        quartical_runner = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
 
 
-            # Image prefixes
-            prepeel_img_prefix = IMAGES+'/img_'+myms+'_prepeel'
-            dir1_img_prefix = prepeel_img_prefix+'-'+CAL_3GC_PEEL_REGION.split('/')[-1].split('.')[0]
-
-            # Target-specific kill file
-            kill_file = SCRIPTS+'/kill_3GC_peel_jobs_'+filename_targetname+'.sh'
-
-
-            step = {}
-            step['comment'] = 'Run masked wsclean, high freq/angular resolution, on CORRECTED_DATA column of '+myms
-            step['dependency'] = None
-            step['id'] = 'WSDMA'+code
-            step['slurm_config'] = cfg.SLURM_EXTRALONG
-            absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
-            syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_wsclean(mslist = [myms],
-                        imgname = prepeel_img_prefix,
-                        datacol = 'CORRECTED_DATA',
-                        briggs = cfg.CAL_3GC_PEEL_BRIGGS,
-                        chanout = cfg.CAL_3GC_PEEL_NCHAN,
-                        automask = False,
-                        autothreshold = False,
-                        localrms = False,
-                        nomodel = True,
-                        mask = mask,
-                        absmem = absmem)
-            step['syscall'] = syscall
-            steps.append(step)
+        step = {}
+        step['comment'] = 'Run masked wsclean, high freq/angular resolution, on CORRECTED_DATA column of '+myms
+        step['dependency'] = None
+        step['id'] = 'WSDMA'+code
+        step['slurm_config'] = cfg.SLURM_EXTRALONG
+        absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
+        step['syscall'] = wsclean_runner+gen.generate_syscall_wsclean(mslist = [myms],
+                    imgname = prepeel_img_prefix,
+                    datacol = 'CORRECTED_DATA',
+                    briggs = cfg.CAL_3GC_PEEL_BRIGGS,
+                    chanout = cfg.CAL_3GC_PEEL_NCHAN,
+                    automask = False,
+                    autothreshold = False,
+                    localrms = False,
+                    nomodel = True,
+                    mask = mask,
+                    absmem = absmem)
+        steps.append(step)
 
 
-            step = {}
-            step['comment'] = 'Fix any NaN values in blanked wsclean sub-band models'
-            step['dependency'] = 'WSDMA'+code
-            step['id'] = 'FXNAN'+code
-            syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+TOOLS+'/fix_nan_models.py '+prepeel_img_prefix+'-0'
-            step['syscall'] = syscall
-            steps.append(step)
+        step = {}
+        step['comment'] = 'Fix any NaN values in blanked wsclean sub-band models'
+        step['dependency'] = 'WSDMA'+code
+        step['id'] = 'FXNAN'+code
+        step['syscall'] = astropy_runner+'python3 '+TOOLS+'/fix_nan_models.py '+prepeel_img_prefix+'-0'
+        steps.append(step)
 
 
-            step = {}
-            step['comment'] = 'Extract problem source defined by region into a separate set of model images'
-            step['dependency'] = 'FXNAN'+code
-            step['id'] = 'IMSPL'+code
-            syscall = CONTAINER_RUNNER+ASTROPY_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+OXKAT+'/3GC_split_model_images.py '
-            syscall += '--region '+CAL_3GC_PEEL_REGION+' '
-            syscall += '--prefix '+prepeel_img_prefix+' '
-            step['syscall'] = syscall
-            steps.append(step)
+        step = {}
+        step['comment'] = 'Split the model into one set of images per peeled source, plus the main sky with the peel regions blanked'
+        step['dependency'] = 'FXNAN'+code
+        step['id'] = 'IMSPL'+code
+        syscall = astropy_runner+'python3 '+OXKAT+'/3GC_split_model_images.py '
+        syscall += '--region '+','.join(regions)+' '
+        syscall += '--prefix '+prepeel_img_prefix+' '
+        syscall += '--subtract --subtract-suffix mainsky'
+        step['syscall'] = syscall
+        steps.append(step)
 
 
-            step = {}
-            step['comment'] = 'Predict problem source visibilities into MODEL_DATA column of '+myms
-            step['dependency'] = 'IMSPL'+code
-            step['id'] = 'WS1PR'+code
-            step['slurm_config'] = cfg.SLURM_WSCLEAN
-            absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
-            syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_predict(msname = myms, imgbase = dir1_img_prefix, chanout = cfg.CAL_3GC_PEEL_NCHAN, absmem = absmem)
-            step['syscall'] = syscall
-            steps.append(step)
+        step = {}
+        step['comment'] = 'Add '+','.join(dir_cols)+' to '+myms+' (top level, checked in every sub-MS)'
+        step['dependency'] = 'IMSPL'+code
+        step['id'] = 'ADDIR'+code
+        step['syscall'] = quartical_runner+'python3 '+TOOLS+'/add_MS_column.py --colname '+','.join(dir_cols)+' '+myms
+        steps.append(step)
 
 
-            step = {}
-            step['comment'] = 'Add '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' column to '+myms
-            step['dependency'] = 'WS1PR'+code
-            step['id'] = 'ADDIR'+code
-            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+TOOLS+'/add_MS_column.py '
-            syscall += '--colname '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' '
-            syscall += myms
-            step['syscall'] = syscall
-            steps.append(step)
+        # Per scan: copy CORRECTED_DATA to DATA, predict the main sky into
+        # MODEL_DATA and each peeled source into its DIR<n>_DATA column
+        step = {}
+        step['comment'] = 'Per scan: copy CORRECTED_DATA to DATA, predict main sky into MODEL_DATA and sources into '+','.join(dir_cols)
+        step['dependency'] = 'ADDIR'+code
+        step['id'] = 'PRPEL'+code
+        step['slurm_config'] = cfg.SLURM_PERSCAN
+        absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
+        command = quartical_runner+'python3 '+TOOLS+'/copy_MS_column.py --fromcol CORRECTED_DATA --tocol DATA ${SUBMS} && '
+        command += wsclean_runner+gen.generate_syscall_predict(msname = '${SUBMS}',
+                    imgbase = mainsky_img_prefix,
+                    chanout = cfg.CAL_3GC_PEEL_NCHAN,
+                    absmem = absmem,
+                    modelcolumn = 'MODEL_DATA')
+        for k in range(0,ndir):
+            command += ' && '+wsclean_runner+gen.generate_syscall_predict(msname = '${SUBMS}',
+                    imgbase = dir_img_prefixes[k],
+                    chanout = cfg.CAL_3GC_PEEL_NCHAN,
+                    absmem = absmem,
+                    modelcolumn = dir_cols[k])
+        step['tasks'] = gen.per_scan_tasks(myms,scans,quartical_runner,command)
+        steps.append(step)
 
 
-            step = {}
-            step['comment'] = 'Copy MODEL_DATA to '+cfg.CAL_3GC_PEEL_DIR1COLNAME
-            step['dependency'] = 'ADDIR'+code
-            step['id'] = 'CPMOD'+code
-            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
-            syscall += '--fromcol MODEL_DATA '
-            syscall += '--tocol '+cfg.CAL_3GC_PEEL_DIR1COLNAME+' '
-            syscall += myms
-            step['syscall'] = syscall
-            steps.append(step)
-
-
-            step = {}
-            step['comment'] = 'Predict full sky model visibilities into MODEL_DATA column of '+myms
-            step['dependency'] = 'CPMOD'+code
-            step['id'] = 'WS2PR'+code
-            step['slurm_config'] = cfg.SLURM_WSCLEAN
-            absmem = gen.absmem_helper(step,INFRASTRUCTURE,cfg.WSC_ABSMEM)
-            syscall = CONTAINER_RUNNER+WSCLEAN_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_predict(msname = myms, imgbase = prepeel_img_prefix, chanout = cfg.CAL_3GC_PEEL_NCHAN, absmem = absmem)
-            step['syscall'] = syscall
-            steps.append(step)
-
-
-            step = {}
-            step['comment'] = 'Copy CORRECTED_DATA to DATA'
-            step['dependency'] = 'WS2PR'+code
-            step['id'] = 'CPCOR'+code
-            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+TOOLS+'/copy_MS_column.py '
-            syscall += '--fromcol CORRECTED_DATA '
-            syscall += '--tocol DATA '
-            syscall += myms
-            step['syscall'] = syscall
-            steps.append(step)
-
-
-            step = {}
-            step['comment'] = 'Run QuartiCal to solve for G (full model) and dE (problem source), peel out problem source'
-            step['dependency'] = 'CPCOR'+code
-            step['id'] = 'CL3GC'+code
-            step['slurm_config'] = cfg.SLURM_WSCLEAN
-            dir1 = cfg.CAL_3GC_PEEL_DIR1COLNAME
-            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += gen.generate_syscall_quartical(config = cfg.CAL_3GC_PEEL_CONFIG,
-                    myms = myms,
+        step = {}
+        step['comment'] = 'Per scan: QuartiCal, solve for G (main sky) and dE ('+str(ndir)+' source(s)), subtract the source(s)'
+        step['dependency'] = 'PRPEL'+code
+        step['id'] = 'CL3GC'+code
+        step['slurm_config'] = cfg.SLURM_PERSCAN
+        command = quartical_runner+gen.generate_syscall_quartical(config = cfg.CAL_3GC_PEEL_CONFIG,
+                    myms = '${SUBMS}',
                     gain_dir = peel_gaindir,
                     log_dir = peel_logdir,
-                    overrides = {'input_model.recipe':'MODEL_DATA~'+dir1+':'+dir1})
-            step['syscall'] = syscall
-            steps.append(step)
+                    overrides = {'input_model.recipe':':'.join(['MODEL_DATA']+dir_cols),
+                                 'output.subtract_directions':'['+','.join(str(k+1) for k in range(0,ndir))+']'})
+        step['tasks'] = gen.per_scan_tasks(myms,scans,quartical_runner,command)
+        steps.append(step)
 
 
+        if cfg.CAL_3GC_PEEL_REMOVE_DIRCOLS:
             step = {}
-            step['comment'] = 'Plot the peeling solutions'
+            step['comment'] = 'Remove '+','.join(dir_cols)+' from '+myms+' to free the disk space'
             step['dependency'] = 'CL3GC'+code
-            step['id'] = 'PLPEL'+code
-            syscall = CONTAINER_RUNNER+QUARTICAL_CONTAINER+' ' if USE_SINGULARITY else ''
-            syscall += 'python3 '+OXKAT+'/PLOT_quartical_gains.py '+peel_gaindir
-            step['syscall'] = syscall
+            step['id'] = 'RMDIR'+code
+            step['syscall'] = quartical_runner+'python3 '+TOOLS+'/remove_MS_column.py --colname '+','.join(dir_cols)+' '+myms
             steps.append(step)
 
-    
-            target_steps.append((steps,kill_file,targetname))
+
+        step = {}
+        step['comment'] = 'Plot the peeling solutions from all scans'
+        step['dependency'] = 'CL3GC'+code
+        step['id'] = 'PLPEL'+code
+        step['syscall'] = quartical_runner+'python3 '+OXKAT+'/PLOT_quartical_gains.py '+GAINTABLES+'/'+peel_name+'_scan*.qc'
+        steps.append(step)
+
+
+        target_steps.append((steps,kill_file,targetname))
 
 
     # ------------------------------------------------------------------------------

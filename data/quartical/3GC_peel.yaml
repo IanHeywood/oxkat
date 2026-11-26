@@ -1,16 +1,20 @@
-# QuartiCal config for 3GC peeling: solve for DI gains (G) against the full
-# model and a DD gain (dE) on the problem source, then write the corrected
-# residual with only the problem source direction subtracted.
+# QuartiCal config for 3GC peeling: solve for DI gains (G) against the main
+# sky model and a direction-dependent gain (dE) per problem source, then write
+# the corrected residual with the problem source directions subtracted.
 #
-# Translated from the former CubiCal parset (3GC_peel.parset):
-#   model MODEL_DATA+-DIR1_DATA:DIR1_DATA -> MODEL_DATA~DIR1_DATA:DIR1_DATA
+# Run per scan on the sub-MSs of the target MMS. The main sky model (with the
+# peel regions blanked) is predicted into MODEL_DATA and each problem source
+# into its own DIR<n>_DATA column, so the recipe needs no subtraction:
+#   one source  : MODEL_DATA:DIR1_DATA            subtract_directions [1]
+#   two sources : MODEL_DATA:DIR1_DATA:DIR2_DATA  subtract_directions [1, 2]
+# The setup script sets input_model.recipe and output.subtract_directions for
+# the number of sources, plus input_ms.path, output.gain_directory,
+# output.log_directory and dask.threads, on the command line.
+#
+# Solution settings translated from the former CubiCal parset:
 #   G complex-2x2, time-int 18, freq-int 256 -> complex, 18, 256
 #   DE complex-2x2 dd-term, time-int 72, freq-int 64 -> complex, DD, 72, 64
-#   mode sr, subtract-dirs 1 -> corrected_residual, subtract_directions [1]
-#
-# The setup script sets input_ms.path, input_model.recipe (using
-# CAL_3GC_PEEL_DIR1COLNAME), output.gain_directory, output.log_directory
-# and dask.threads on the command line.
+#   mode sr, subtract-dirs 1 -> corrected_residual, subtract_directions
 
 input_ms:
   data_column: DATA
@@ -21,7 +25,7 @@ input_ms:
   select_uv_range: [150, 0]       # CubiCal min-bl = 150 m
 
 input_model:
-  recipe: MODEL_DATA~DIR1_DATA:DIR1_DATA
+  recipe: MODEL_DATA:DIR1_DATA
 
 solver:
   terms: [G, dE]
@@ -38,7 +42,7 @@ G:
 dE:
   type: complex
   direction_dependent: true
-  pinned_directions: [0]          # hold dE at unity in the main-sky direction, G absorbs it
+  pinned_directions: [0]          # hold dE at unity for the main sky, G absorbs it
   time_interval: 72
   freq_interval: 64
 
